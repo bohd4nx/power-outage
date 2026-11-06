@@ -1,0 +1,51 @@
+{
+	"version": 1,
+	"disable_existing_loggers": false,
+	"formatters": {
+		"default": {
+			"format": "%(asctime)s.%(msecs)03d %(levelname)-8s %(name)s: %(message)s",
+			"datefmt": "%Y-%m-%d %H:%M:%S"
+		},
+		"access": {
+			"()": "uvicorn.logging.AccessFormatter",
+			"fmt": "%(asctime)s.%(msecs)03d %(levelname)-8s %(name)s: %(client_addr)s \"%(request_line)s\" %(status_code)s",
+			"datefmt": "%Y-%m-%d %H:%M:%S",
+			"use_colors": false
+		}
+	},
+	"handlers": {
+		"default": {
+			"class": "logging.StreamHandler",
+			"formatter": "default",
+			"stream": "ext://sys.stderr"
+		},
+		"access": {
+			"class": "logging.StreamHandler",
+			"formatter": "access",
+			"stream": "ext://sys.stderr"
+		}
+	},
+	"root": {
+		"level": "INFO",
+		"handlers": ["default"]
+	},
+	"loggers": {
+		"uvicorn": {
+			"level": "INFO"
+		},
+		"uvicorn.error": {
+			"level": "INFO"
+		},
+		"uvicorn.access": {
+			"level": "WARNING",
+			"handlers": ["access"],
+			"propagate": false
+		},
+		"sqlalchemy.engine": {
+			"level": "WARNING"
+		},
+		"asyncio": {
+			"level": "WARNING"
+		}
+	}
+}
