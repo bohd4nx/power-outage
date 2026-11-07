@@ -1,0 +1,48 @@
+x-build: &build
+  context: .
+  dockerfile: Dockerfile
+
+services:
+  db:
+    container_name: outage-db
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "timezone=Europe/Kyiv", "-c", "log_timezone=Europe/Kyiv"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    container_name: outage-migrate
+    image: outage:latest
+    build: *build
+    restart: "no"
+    env_file:
+      - .env
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    container_name: outage-api
+    image: outage:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
