@@ -19,6 +19,8 @@ from app.scrapers import (
     scrape_all,
 )
 from app.scrapers.dtek import DtekService
+from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
+from app.scrapers.yasno import YasnoService
 from app.utils.dates import next_cycle_delay, now, today_and_tomorrow
 
 # __name__ дорівнює "__main__", коли запуск іде через `python -m app.worker`.
@@ -111,6 +113,7 @@ def log_cycle(
 def build_providers(http: ScrapeClient) -> list[Provider]:
     return [
         DtekService(http),
+        *(YasnoService(http, source) for source in YASNO_OPERATORS),
     ]
 
 
