@@ -18,6 +18,7 @@ from app.scrapers import (
     Sink,
     scrape_all,
 )
+from app.scrapers.cherkasyoblenergo import CherkasyService
 from app.scrapers.dtek import DtekService
 from app.scrapers.oeoutagedata import MIRRORS, MirrorService
 from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
@@ -113,6 +114,7 @@ def log_cycle(
 
 def build_providers(http: ScrapeClient) -> list[Provider]:
     return [
+        CherkasyService(http),
         DtekService(http),
         *(YasnoService(http, source) for source in YASNO_OPERATORS),
         *(MirrorService(http, source) for source in MIRRORS),
