@@ -13,6 +13,7 @@ from app.scrapers import (
     UNSCRAPED,
     CycleResult,
     DatabaseSink,
+    PostsService,
     Provider,
     ScrapeClient,
     Sink,
@@ -23,6 +24,7 @@ from app.scrapers.chernivtsioblenergo import ChernivtsiService
 from app.scrapers.dtek import DtekService
 from app.scrapers.ivanofrankivskoblenergo import IvanoFrankivskService
 from app.scrapers.kharkivoblenergo import KharkivService
+from app.scrapers.khmelnytskoblenergo import SITE as KHMELNYTSKYI
 from app.scrapers.oeoutagedata import MIRRORS, MirrorService
 from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
 from app.scrapers.yasno import YasnoService
@@ -122,6 +124,7 @@ def build_providers(http: ScrapeClient) -> list[Provider]:
         DtekService(http),
         IvanoFrankivskService(http),
         KharkivService(http),
+        PostsService(http, KHMELNYTSKYI),
         *(YasnoService(http, source) for source in YASNO_OPERATORS),
         *(MirrorService(http, source) for source in MIRRORS),
     ]
