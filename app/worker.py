@@ -36,6 +36,7 @@ from app.scrapers.ternopiloblenerho import warn_if_published
 from app.scrapers.volynoblenergo import VolynService
 from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
 from app.scrapers.yasno import YasnoService
+from app.scrapers.zaporizhzhiaoblenergo import ZaporizhzhiaService
 from app.utils.dates import next_cycle_delay, now, today_and_tomorrow
 
 # __name__ дорівнює "__main__", коли запуск іде через `python -m app.worker`.
@@ -140,6 +141,7 @@ def build_providers(http: ScrapeClient) -> list[Provider]:
         RivneService(http),
         VolynService(http),
         *(YasnoService(http, source) for source in YASNO_OPERATORS),
+        ZaporizhzhiaService(http),
         *(MirrorService(http, source) for source in MIRRORS),
     ]
 
