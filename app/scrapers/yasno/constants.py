@@ -16,6 +16,11 @@ OPERATORS: dict[str, dict[Region, str]] = {
 # Читається лише доба з опублікованим графіком; для ще не опублікованої доби Yasno
 # відповідає «WaitingForSchedule» без слотів.
 SCHEDULE_STATUS = "ScheduleApplies"
+EMERGENCY_STATUS = "EmergencyShutdowns"
+
+# Yasno позначає добу як екстрену без власного тексту; формулювання проходить через
+# `build_notice`, як і будь-яке інше оголошення.
+EMERGENCY_TEXT = "Діють екстрені відключення {days}."
 
 SLOT_STATES: dict[SlotType, PowerState] = {
     SlotType.NOT_PLANNED: PowerState.ON,

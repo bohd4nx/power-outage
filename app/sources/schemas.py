@@ -28,6 +28,10 @@ class SourceStatus(BaseModel):
     consecutive_failures: int = Field(
         ge=0, description="Скільки перевірок поспіль невдалі; 0 після успішної."
     )
+    schedule_withdrawn: bool = Field(
+        description="Джерело заявляє, що графік зараз не діє (наприклад, екстрені "
+        "відключення), тому його знімок не повертається."
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -39,6 +43,7 @@ class SourceStatus(BaseModel):
                     "last_checked_at": "2026-11-16T19:34:54+02:00",
                     "last_success_at": "2026-11-16T19:34:54+02:00",
                     "consecutive_failures": 0,
+                    "schedule_withdrawn": False,
                 }
             ]
         }

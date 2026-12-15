@@ -4,6 +4,7 @@ from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 from app.regions import Region
 from app.scrapers import (
+    QUEUE_INTERVALS_PATTERN,
     DayPost,
     ParseError,
     ScrapeResult,
@@ -18,7 +19,7 @@ from app.scrapers.zaporizhzhiaoblenergo.constants import (
     UPDATED_PATTERN,
 )
 from app.utils.dates import today_and_tomorrow
-from app.utils.text import text_of
+from app.utils.text import clean, text_of
 
 
 def parse_article(article: LexborNode, current: datetime) -> DayPost | None:
@@ -41,8 +42,18 @@ def parse_article(article: LexborNode, current: datetime) -> DayPost | None:
     post = day_post(title, text, stamp, current)
     if post is None:
         return None
-    queues = with_quiet_queues(post.queues, QUEUE_MENTION.findall(text))
-    return post.model_copy(update={"queues": queues})
+    return post.model_copy(
+        update={
+            "intro": clean(f"{post.intro} {closing_text(text)}"),
+            "queues": with_quiet_queues(post.queues, QUEUE_MENTION.findall(text)),
+        }
+    )
+
+
+def closing_text(text: str) -> str:
+    """Текст після останньої черги: саме там допис попереджає про ГАВ/СГАВ."""
+    *_, last = QUEUE_INTERVALS_PATTERN.finditer(text)
+    return text[last.end() :]
 
 
 def build_result(html: str, region: Region, current: datetime) -> ScrapeResult:
@@ -60,4 +71,4 @@ def build_result(html: str, region: Region, current: datetime) -> ScrapeResult:
     for post in posts:
         if post is not None and post.day in wanted and post.day not in newest:
             newest[post.day] = post
-    return schedule_from_posts(region, list(newest.values()))
+    return schedule_from_posts(region, list(newest.values()), current.date())

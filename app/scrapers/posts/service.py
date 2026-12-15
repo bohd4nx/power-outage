@@ -37,4 +37,4 @@ class PostsService(HttpProvider):
             )
         )
         posts = current_posts((site.parse(page, current) for page in pages), current)
-        return schedule_from_posts(region, posts)
+        return schedule_from_posts(region, posts, current.date())

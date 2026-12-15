@@ -22,12 +22,14 @@ async def report_check(
     region: Region,
     moment: datetime,
     error: str | None = None,
+    withdrawn: bool = False,
 ) -> None:
     """Фіксує перевірку джерела; `error` — None після успішної (довгий текст помилки
-    обрізається до безпечної довжини). Коміт за викликачем.
+    обрізається до безпечної довжини). `withdrawn` значущий лише для успішної: невдача
+    ознаку не змінює. Коміт за викликачем.
     """
     if error is None:
-        await record_success(session, source, region, moment)
+        await record_success(session, source, region, moment, withdrawn)
     else:
         await record_failure(session, source, region, moment, error[:MAX_ERROR_LENGTH])
 

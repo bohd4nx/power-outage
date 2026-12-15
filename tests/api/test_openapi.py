@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 OPERATIONS = {
     "/v1/regions": {"200", "304", "422", "503"},
+    "/v1/notices": {"200", "304", "422", "503"},
     "/v1/sources": {"200", "304", "422", "503"},
     "/v1/schedules": {"200", "304", "404", "422", "503"},
     "/v1/queues": {"200", "404", "422", "503"},
@@ -14,6 +15,8 @@ OWN_SCHEMAS = [
     "Day",
     "ErrorResponse",
     "Freshness",
+    "NoticeKind",
+    "NoticeResponse",
     "Power",
     "QueueOutlook",
     "Region",
@@ -53,7 +56,7 @@ def test_the_application_is_described_and_its_tags_are_documented(
     tags = {tag["name"]: tag["description"] for tag in document["tags"]}
 
     assert document["info"]["description"]
-    assert set(tags) == {"schedules", "regions", "sources"}
+    assert set(tags) == {"schedules", "regions", "notices", "sources"}
     assert all(tags.values())
 
 
@@ -126,6 +129,7 @@ def test_the_documents_carry_examples(document: dict[str, Any]) -> None:
         parameter for parameter in now_parameters if parameter["name"] == "queue"
     ]
 
+    assert schemas["NoticeResponse"]["examples"]
     assert schemas["RegionScheduleResponse"]["properties"]["days"]["examples"]
     assert schemas["ErrorResponse"]["properties"]["detail"]["examples"]
     assert queue["schema"]["examples"] == ["1.1"]

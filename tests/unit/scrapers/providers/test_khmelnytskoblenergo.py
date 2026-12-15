@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES
 from app.scrapers import ParseError, PostsService, remainder_slot, schedule_from_posts
@@ -103,6 +104,13 @@ class TestParsePost:
     def test_an_update_time_off_the_clock_is_a_parse_error(self, post: str) -> None:
         with pytest.raises(ParseError, match="unreadable time"):
             parse_post(post.replace("ОНОВЛЕНО, 23:00", "ОНОВЛЕНО, 25:00"), NOW)
+
+    def test_the_announcement_is_the_text_before_the_queues(self, post: str) -> None:
+        parsed = parse_post(post, NOW)
+
+        assert parsed is not None
+        assert parsed.intro.startswith("За розпорядженням НЕК")
+        assert "Підчерга" not in parsed.intro
 
     def test_a_post_that_lists_no_queues_is_not_a_schedule(self) -> None:
         html = '<h1>Прогноз ГПВ на 16 листопада</h1><div class="post">Без графіка</div>'
@@ -225,7 +233,7 @@ class TestStackedVersions:
 def merged_day(html: str, current: datetime, day: date) -> dict[str, str]:
     parsed = parse_post(html, current)
     assert parsed is not None
-    result = schedule_from_posts(Region.KHMELNYTSKYI, [parsed])
+    result = schedule_from_posts(Region.KHMELNYTSKYI, [parsed], current.date())
     assert result.schedule is not None
     return result.schedule.days[day]
 
@@ -262,7 +270,9 @@ class TestReadUpdatedAt:
 
 
 class TestService:
-    async def test_the_service_builds_the_schedule(self, index: str, post: str) -> None:
+    async def test_the_service_builds_the_schedule_and_the_announcement(
+        self, index: str, post: str
+    ) -> None:
         http = FakeHttp({SITE.url: index, SITE.url + POST_PATH: post})
 
         result = await PostsService(http, SITE, lambda: NOW).scrape(Region.KHMELNYTSKYI)
@@ -271,10 +281,12 @@ class TestService:
         assert result.schedule is not None
         assert result.schedule.region is Region.KHMELNYTSKYI
         assert result.schedule.days[TODAY]["1.1"] == QUEUE_1_1
+        assert result.notice is not None
+        assert result.notice.kinds == [NoticeKind.SCHEDULED]
 
     async def test_a_home_page_without_posts_is_a_check_with_no_schedule(self) -> None:
         http = FakeHttp('<a href="/post/about.html"></a>/post/')
 
         result = await PostsService(http, SITE, lambda: NOW).scrape(Region.KHMELNYTSKYI)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)

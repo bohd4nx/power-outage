@@ -2,11 +2,12 @@ import asyncio
 import json
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES, SLOTS_PER_DAY
 from app.scrapers import ParseError
@@ -135,14 +136,19 @@ class TestParseAnswer:
         assert "leak" not in post.intro
         assert ".a{}" not in post.intro
 
+    def test_announcement_without_a_chart_is_no_post(self) -> None:
+        html = '<div class="gpvinfodetail">Графіки не застосовуються.</div>'
+
+        assert parse_answer(html, TODAY, NOW) is None
+
     @pytest.mark.parametrize(
         ("html", "match"),
         [
-            pytest.param("<html>Just a moment...</html>", "no info block", id="waf"),
+            pytest.param("<html>Just a moment...</html>", "no announcement", id="waf"),
             pytest.param(
                 answer().replace("gpvinfodetail", "something-else"),
-                "no info block",
-                id="info-block-renamed",
+                "no announcement",
+                id="announcement-block-renamed",
             ),
             pytest.param(
                 answer().replace("gpv-s2", "gpv-s9", 1),
@@ -178,7 +184,7 @@ class TestPoltavaService:
             (URL, {"seldate": TOMORROW_FORM}),
         ]
 
-    async def test_published_today_gives_schedule(self) -> None:
+    async def test_published_today_gives_schedule_and_notice(self) -> None:
         http = PostHttp({TODAY_FORM: answer()})
 
         result = await PoltavaService(http, lambda: NOW).scrape(Region.POLTAVA)
@@ -188,6 +194,9 @@ class TestPoltavaService:
         assert list(result.schedule.days) == [TODAY]
         assert result.schedule.updated_at == PUBLISHED_AT
         assert result.schedule.days[TODAY]["1.1"] == QUEUE_1_1
+        assert result.notice is not None
+        assert result.notice.kinds == [NoticeKind.SCHEDULED]
+        assert result.notice.text.startswith("У зв'язку зі складною ситуацією")
 
     async def test_both_days_published_are_both_served(self) -> None:
         tomorrow = answer().replace("16 листопада", "17 листопада")
@@ -201,7 +210,16 @@ class TestPoltavaService:
     async def test_empty_answers_are_a_successful_check_with_no_schedule(self) -> None:
         result = await PoltavaService(PostHttp({}), lambda: NOW).scrape(Region.POLTAVA)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
+
+    async def test_announcement_without_chart_gives_no_schedule(self) -> None:
+        text = '<div class="gpvinfodetail">Графіки не застосовуються.</div>'
+
+        result = await PoltavaService(PostHttp({"*": text}), lambda: NOW).scrape(
+            Region.POLTAVA
+        )
+
+        assert (result.schedule, result.notice) == (None, None)
 
     async def test_changed_layout_fails_the_scrape(self) -> None:
         http = PostHttp({"*": "<html>Just a moment...</html>"})
@@ -234,5 +252,25 @@ class TestPoltavaConcurrency:
             {TODAY_FORM: answer(), TOMORROW_FORM: "<html>Just a moment...</html>"}
         )
 
-        with pytest.raises(ParseError, match="no info block"):
+        with pytest.raises(ParseError, match="no announcement"):
             await PoltavaService(http, lambda: NOW).scrape(Region.POLTAVA)
+
+
+class TestPoltavaNoticeDay:
+    @pytest.mark.parametrize(
+        ("clock", "expected"),
+        [
+            pytest.param(NOW, TODAY, id="now"),
+            pytest.param(NOW + timedelta(days=1), TOMORROW, id="a-day-later"),
+        ],
+    )
+    async def test_a_relative_day_in_the_intro_is_counted_from_the_clock(
+        self, clock: datetime, expected: date
+    ) -> None:
+        text = answer().replace("16 листопада 2026 року", "сьогодні")
+        http = PostHttp({"*": text})
+
+        result = await PoltavaService(http, lambda: clock).scrape(Region.POLTAVA)
+
+        assert result.notice is not None
+        assert result.notice.applies_on == expected

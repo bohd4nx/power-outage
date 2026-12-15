@@ -1,3 +1,5 @@
+import re
+
 from app.regions import Region
 from app.schedules import PowerState
 from app.scrapers.dtek.enums import HourState
@@ -26,3 +28,20 @@ HOUR_SLOTS: dict[HourState, tuple[PowerState, PowerState]] = {
     HourState.MAYBE_FIRST: (PowerState.UNKNOWN, PowerState.ON),
     HourState.MAYBE_SECOND: (PowerState.ON, PowerState.UNKNOWN),
 }
+
+# Спливне вікно, яке ДТЕК показує кожному відвідувачу сторінки області: власне
+# оголошення оператора про те, які відключення діють.
+NOTICE_SELECTOR = ".m-attention__text"
+
+# Під екстреними відключеннями ДТЕК лишає на сторінці останню сітку, хоча сам пише, що
+# графіки не діють; такий розклад не можна подавати як чинний.
+SCHEDULES_VOID = re.compile(
+    r"графіки[^.]*(?:не\s+(?:діють|застосовуються)|скасован\w*|призупинен\w*)",
+    re.IGNORECASE,
+)
+
+# Але коли екстрені відключення лише в частині області («в решті області діють
+# графіки»), сітка для решти чинна й лишається.
+PARTIAL_AREA = re.compile(
+    r"[ву]\s+частині|в\s+окремих|в\s+решті|частков", re.IGNORECASE
+)

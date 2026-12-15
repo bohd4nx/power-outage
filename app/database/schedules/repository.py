@@ -123,6 +123,7 @@ async def list_current_snapshots(
         )
         .select_from(SourceRegion)
         .join(ScheduleSnapshot, ScheduleSnapshot.id == newest_snapshot_id())
+        .where(SourceRegion.schedule_withdrawn.is_(False))
     )
     if regions:
         statement = statement.where(SourceRegion.region.in_(regions))

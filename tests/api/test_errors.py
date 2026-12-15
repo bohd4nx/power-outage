@@ -12,6 +12,7 @@ from app.main import app
 
 ENDPOINTS = [
     "/v1/regions",
+    "/v1/notices",
     "/v1/schedules",
     "/v1/queues?region=kyiv",
     "/v1/schedules/now?region=kyiv&queue=1.1",

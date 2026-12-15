@@ -14,7 +14,7 @@ from app.database.schedules import (
     list_snapshots_by_ids,
     lock_source_region,
 )
-from app.database.sources import record_failure
+from app.database.sources import record_failure, record_success
 from app.regions import Region
 from app.schedules import ingest
 from tests.support.constants import DAY, MOMENT
@@ -112,6 +112,35 @@ class TestListCurrentCurrentSnapshots:
         rows = await list_current_snapshots(session, [Region.LVIV])
 
         assert [row.region for row in rows] == [Region.LVIV]
+
+    async def test_skips_a_pair_whose_source_withdrew_its_schedule(
+        self, session: AsyncSession
+    ) -> None:
+        await add_schedule(session, make_schedule(Region.KYIV), source="dtek")
+        await add_schedule(session, make_schedule(Region.KYIV), source="yasno")
+        await record_success(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+
+        found = await list_current_snapshots(session)
+
+        assert [snapshot.source for snapshot in found] == ["yasno"]
+
+    async def test_a_plain_success_brings_the_withdrawn_pair_back(
+        self, session: AsyncSession
+    ) -> None:
+        await add_schedule(session, make_schedule(Region.KYIV))
+        await record_success(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+
+        await record_success(session, "dtek", Region.KYIV, MOMENT)
+
+        assert len(await list_current_snapshots(session)) == 1
+
+    async def test_a_failure_keeps_the_withdrawal(self, session: AsyncSession) -> None:
+        await add_schedule(session, make_schedule(Region.KYIV))
+        await record_success(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+
+        await record_failure(session, "dtek", Region.KYIV, MOMENT, "boom")
+
+        assert await list_current_snapshots(session) == []
 
     async def test_servable_from_drops_snapshots_ending_before_that_day(
         self, session: AsyncSession

@@ -1,8 +1,10 @@
 from collections.abc import Collection, Iterable, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from pydantic import TypeAdapter, ValidationError
+from selectolax.lexbor import LexborHTMLParser
 
+from app.notices import Notice, NoticeKind, build_notice, most_urgent
 from app.regions import Region
 from app.schedules import (
     ON_DAY,
@@ -14,11 +16,14 @@ from app.schedules import (
     slots_from_ranges,
 )
 from app.scrapers.constants import (
+    CANCELLED,
     INTERVAL_PATTERN,
+    NEWS_FRESH_FOR_DAYS,
     QUEUE_INTERVALS_PATTERN,
 )
 from app.scrapers.exceptions import ParseError
 from app.utils.dates import TIMEZONE, time_of_day_stamp
+from app.utils.text import text_of
 
 
 def parse_json[T](adapter: TypeAdapter[T], text: str, what: str) -> T:
@@ -98,6 +103,38 @@ def has_intervals(text: str) -> bool:
     return INTERVAL_PATTERN.search(text) is not None
 
 
+def notice_from(
+    html: str, region: Region, selector: str, current: date
+) -> Notice | None:
+    """Оголошення з першого елемента за `selector`; None, коли його немає чи він
+    порожній.
+    """
+    node = LexborHTMLParser(html).css_first(selector)
+    return build_notice(region, text_of(node), current) if node else None
+
+
+def news_notices(
+    items: Iterable[tuple[str, date]], region: Region, current: date
+) -> list[Notice]:
+    """Оголошення з новин `(текст, дата публікації)` про режим відключень, у порядку
+    входу: лише свіжі, не про минулу добу й не `other` (новини про роботи, тарифи чи
+    вакансії режиму не оголошують).
+    """
+    oldest = current - timedelta(days=NEWS_FRESH_FOR_DAYS)
+    notices = []
+    for text, published in items:
+        if published < oldest:
+            continue
+        notice = build_notice(region, text, published)
+        if (
+            notice
+            and notice.kinds != [NoticeKind.OTHER]
+            and not (notice.applies_on and notice.applies_on < current)
+        ):
+            notices.append(notice)
+    return notices
+
+
 def with_quiet_queues(
     queues: Mapping[str, str], unknown: Collection[str] = ()
 ) -> dict[str, str]:
@@ -107,3 +144,22 @@ def with_quiet_queues(
         queue: queues.get(queue, ON_DAY)
         for queue in sorted(set(QUEUES) - set(unknown) | queues.keys())
     }
+
+
+def news_notice(
+    items: Iterable[tuple[str, date]], region: Region, current: date
+) -> Notice | None:
+    """Найтерміновіше з `news_notices`; за однакової терміновості — перше з переліку."""
+    return most_urgent(news_notices(items, region, current))
+
+
+def alert_notice(region: Region, text: str, current: date) -> Notice | None:
+    """Оголошення з допису про аварійний режим; None, коли допис його скасовує чи
+    говорить про минулу добу.
+    """
+    notice = build_notice(region, text, current)
+    if not notice or CANCELLED.search(text):
+        return None
+    if notice.applies_on and notice.applies_on < current:
+        return None
+    return notice

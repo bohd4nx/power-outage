@@ -1,13 +1,17 @@
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urljoin
 
 from selectolax.lexbor import LexborHTMLParser
 
-from app.scrapers import DayPost, ParseError, day_post
+from app.notices import Notice, most_urgent
+from app.regions import Region
+from app.scrapers import DayPost, ParseError, alert_notice, day_post
 from app.scrapers.kharkivoblenergo.constants import (
+    ALERT_TITLE,
     NEWS_PAGES,
     NEWS_URL,
+    NOT_AN_ALERT,
     SCHEDULE_TITLE,
     TITLE_ROOT,
     URL,
@@ -55,6 +59,18 @@ def schedule_items(items: list[NewsItem], current: datetime) -> list[NewsItem]:
     ]
 
 
+def alert_items(items: list[NewsItem], current: datetime) -> list[NewsItem]:
+    """Дописи про аварійні графіки, опубліковані не раніше вчорашнього дня."""
+    earliest = current.date() - timedelta(days=1)
+    return [
+        item
+        for item in items
+        if ALERT_TITLE.search(item.title)
+        and not NOT_AN_ALERT.search(item.title)
+        and earliest <= item.day <= current.date()
+    ]
+
+
 def post_body(html: str) -> str:
     body = LexborHTMLParser(html).css_first("article div.field--name-body")
     if body is None:
@@ -67,3 +83,17 @@ def parse_posts(
 ) -> list[DayPost | None]:
     """Часу оновлення сайт не називає, тож це момент зчитування."""
     return [day_post(item.title, body, current, current) for item, body in bodies]
+
+
+def parse_alert(
+    bodies: list[tuple[NewsItem, str]], region: Region, current: datetime
+) -> Notice | None:
+    """Найтерміновіше оголошення про аварійні графіки; None, коли такого допису немає
+    чи він скасовує режим.
+    """
+    notices = []
+    for item, body in bodies:
+        notice = alert_notice(region, f"{item.title}. {body}", current.date())
+        if notice:
+            notices.append(notice)
+    return most_urgent(notices)

@@ -2,12 +2,16 @@ from datetime import date, datetime
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES, SLOTS_PER_DAY
 from app.scrapers import ParseError
 from app.scrapers.ivanofrankivskoblenergo import IvanoFrankivskService
-from app.scrapers.ivanofrankivskoblenergo.constants import QUEUE_URL
-from app.scrapers.ivanofrankivskoblenergo.methods import build_schedule
+from app.scrapers.ivanofrankivskoblenergo.constants import (
+    ARTICLES_URL,
+    QUEUE_URL,
+)
+from app.scrapers.ivanofrankivskoblenergo.methods import build_schedule, extract_notice
 from app.utils.dates import TIMEZONE
 from tests.support.constants import NOW
 from tests.support.fixtures import load_fixture
@@ -91,21 +95,58 @@ class TestBuildSchedule:
             build_schedule(["{}"] * len(QUEUES), Region.IVANO_FRANKIVSK)
 
 
+def articles() -> str:
+    return load_fixture("ivanofrankivskoblenergo_articles.html")
+
+
+class TestExtractNotice:
+    def test_a_fresh_article_title_about_the_schedule_is_the_notice(self) -> None:
+        notice = extract_notice(articles(), Region.IVANO_FRANKIVSK, date(2026, 10, 16))
+
+        assert notice is not None
+        assert notice.kinds == [NoticeKind.SCHEDULED]
+        assert notice.text.endswith("тестування ГПВ")
+
+    def test_an_article_older_than_two_days_is_not_an_announcement(self) -> None:
+        assert (
+            extract_notice(articles(), Region.IVANO_FRANKIVSK, date(2026, 10, 19))
+            is None
+        )
+
+    def test_a_feed_without_regime_articles_gives_no_notice(self) -> None:
+        assert (
+            extract_notice(articles(), Region.IVANO_FRANKIVSK, date(2026, 11, 20))
+            is None
+        )
+
+    def test_a_page_without_articles_gives_no_notice(self) -> None:
+        assert extract_notice("<div></div>", Region.IVANO_FRANKIVSK, DAY) is None
+
+
 class TestService:
     async def test_polls_every_queue_once(self) -> None:
-        http = FakeHttp({QUEUE_URL.format(queue=q): quiet(q) for q in QUEUES})
+        http = FakeHttp(
+            {QUEUE_URL.format(queue=q): quiet(q) for q in QUEUES}
+            | {ARTICLES_URL: articles()}
+        )
 
         result = await IvanoFrankivskService(http, lambda: NOW).scrape(
             Region.IVANO_FRANKIVSK
         )
 
         assert result.schedule is not None
-        assert sorted(http.urls) == sorted(QUEUE_URL.format(queue=q) for q in QUEUES)
+        assert result.notice is None
+        assert sorted(http.urls) == sorted(
+            [QUEUE_URL.format(queue=q) for q in QUEUES] + [ARTICLES_URL]
+        )
 
     async def test_empty_answers_are_a_successful_check_without_a_schedule(
         self,
     ) -> None:
-        http = FakeHttp({QUEUE_URL.format(queue=q): "[]" for q in QUEUES})
+        http = FakeHttp(
+            {QUEUE_URL.format(queue=q): "[]" for q in QUEUES}
+            | {ARTICLES_URL: articles()}
+        )
 
         result = await IvanoFrankivskService(http, lambda: NOW).scrape(
             Region.IVANO_FRANKIVSK

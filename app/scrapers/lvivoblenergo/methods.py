@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 from selectolax.lexbor import LexborHTMLParser
 
+from app.notices import Notice
 from app.regions import Region
 from app.schedules import RegionSchedule
 from app.scrapers import (
@@ -9,6 +10,7 @@ from app.scrapers import (
     TIME_DATE_FORMAT,
     ParseError,
     make_schedule,
+    news_notice,
     outages_to_slots,
     parse_datetime,
     parse_json,
@@ -20,7 +22,11 @@ from app.scrapers.lvivoblenergo.constants import (
     POWER_ON_TEXT,
     STAMP_PATTERN,
 )
-from app.scrapers.lvivoblenergo.schemas import MENU_ITEM_ADAPTER
+from app.scrapers.lvivoblenergo.schemas import (
+    MENU_ITEM_ADAPTER,
+    NEWS_ADAPTER,
+)
+from app.utils.dates import kyiv_date
 from app.utils.text import clean
 
 
@@ -79,3 +85,14 @@ def build_schedule(items_json: list[str], region: Region) -> RegionSchedule | No
         updated_at=max(stamp for stamp, _ in found.values()),
         days={day: queues for day, (_, queues) in found.items()},
     )
+
+
+def extract_notice(news_json: str, region: Region, current: date) -> Notice | None:
+    """Найтерміновіше оголошення про режим серед свіжих новин; None, коли їх немає.
+    Читається лише заголовок: текст реклами застосунку теж називає аварійні відключення.
+    """
+    items = [
+        (item.title, kyiv_date(item.published))
+        for item in parse_json(NEWS_ADAPTER, news_json, "news")
+    ]
+    return news_notice(items, region, current)

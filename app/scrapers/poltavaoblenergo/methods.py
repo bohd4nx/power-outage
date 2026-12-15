@@ -7,8 +7,8 @@ from app.scrapers import DayPost, ParseError
 from app.scrapers.poltavaoblenergo.constants import (
     CELL_SELECTOR,
     CELL_STATES,
-    INFO_END,
-    INFO_SELECTOR,
+    NOTICE_END,
+    NOTICE_SELECTOR,
     QUEUE_SELECTOR,
     TABLE_SELECTOR,
     UPDATED_PATTERN,
@@ -54,23 +54,25 @@ def read_queues(table: LexborNode) -> dict[str, str]:
 
 
 def parse_answer(html: str, day: date, current: datetime) -> DayPost | None:
-    """None, коли доба не опублікована або є лише текст без діаграми."""
+    """Черги доби та оголошення; None, коли оператор нічого не опублікував на добу або
+    лише оголошення без діаграми.
+    """
     if not html.strip():
         return None
     tree = LexborHTMLParser(html)
     for node in tree.css("style,script"):
         node.decompose()
-    info = tree.css_first(INFO_SELECTOR)
-    if info is None:
-        raise ParseError("answer layout changed: no info block")
+    notice = tree.css_first(NOTICE_SELECTOR)
+    if notice is None:
+        raise ParseError("answer layout changed: no announcement block")
     table = tree.css_first(TABLE_SELECTOR)
     if table is None:
         return None
 
-    info_text = text_of(info)
+    notice_text = text_of(notice)
     return DayPost(
         day=day,
-        updated_at=parse_updated_at(info_text, current),
+        updated_at=parse_updated_at(notice_text, current),
         queues=read_queues(table),
-        intro=info_text.split(INFO_END)[0].strip(),
+        intro=notice_text.split(NOTICE_END)[0].strip(),
     )

@@ -2,13 +2,16 @@ from datetime import date, datetime
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES
 from app.scrapers import ParseError
 from app.scrapers.kharkivoblenergo import KharkivService
 from app.scrapers.kharkivoblenergo.constants import NEWS_URL
 from app.scrapers.kharkivoblenergo.methods import (
+    alert_items,
     news_urls,
+    parse_alert,
     parse_news,
     parse_posts,
     post_body,
@@ -25,6 +28,7 @@ POST_URL = "https://www.oblenergo.kharkiv.ua/uk/node/13883517"
 POST_TITLE = (
     "У Харківській області 30 листопада діятимуть графіки погодинних відключень"
 )
+ALERT_TITLE = "УВАГА! НА ХАРКІВЩИНІ ЗАСТОСОВАНО ГРАФІКИ АВАРІЙНИХ ВІДКЛЮЧЕНЬ!"
 
 # 1.1: 01:00-04:30, 11:30-15:00, 18:30-20:00, 22:00-24:00
 QUEUE_1_1 = "".join(
@@ -159,8 +163,36 @@ class TestSchedulePosts:
             )
 
 
+class TestAlert:
+    def item(self, title: str = ALERT_TITLE, day: date = TODAY) -> NewsItem:
+        return NewsItem(title=title, url=POST_URL, day=day)
+
+    def test_an_emergency_schedule_post_is_read(self) -> None:
+        assert alert_items([self.item()], CURRENT) == [self.item()]
+
+    def test_the_explainer_is_not_an_alert(self) -> None:
+        item = self.item("Чому застосовуються графіки аварійних відключень")
+
+        assert alert_items([item], CURRENT) == []
+
+    def test_a_post_older_than_yesterday_is_not_an_alert(self) -> None:
+        assert alert_items([self.item(day=date(2026, 11, 28))], CURRENT) == []
+
+    def test_it_becomes_an_accident_notice(self) -> None:
+        notice = parse_alert([(self.item(), "Діють ГАВ.")], Region.KHARKIV, CURRENT)
+
+        assert notice is not None
+        assert notice.kinds == [NoticeKind.ACCIDENT]
+
+    def test_a_cancelled_emergency_schedule_is_not_an_announcement(self) -> None:
+        assert (
+            parse_alert([(self.item(), "ГАВ скасовано.")], Region.KHARKIV, CURRENT)
+            is None
+        )
+
+
 class TestService:
-    async def test_the_feed_and_the_post_give_the_schedule(
+    async def test_the_feed_and_the_post_give_the_schedule_and_the_announcement(
         self, news: str, real_post: str
     ) -> None:
         http = Site(news, {POST_URL: real_post})
@@ -170,6 +202,8 @@ class TestService:
         assert result.schedule is not None
         assert result.schedule.region is Region.KHARKIV
         assert result.schedule.days[TODAY]["1.1"] == QUEUE_1_1
+        assert result.notice is not None
+        assert result.notice.kinds == [NoticeKind.SCHEDULED]
         assert POST_URL in http.urls
 
     async def test_a_feed_without_schedule_news_is_a_check_with_no_schedule(
@@ -179,7 +213,7 @@ class TestService:
 
         result = await KharkivService(http, lambda: CURRENT).scrape(Region.KHARKIV)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
 
     async def test_news_none_of_which_lists_queues_is_a_layout_change(self) -> None:
         http = Site(
@@ -189,3 +223,15 @@ class TestService:
 
         with pytest.raises(ParseError, match="layout changed"):
             await KharkivService(http, lambda: CURRENT).scrape(Region.KHARKIV)
+
+    async def test_the_service_gives_the_alert_without_a_schedule(self) -> None:
+        http = Site(
+            row(ALERT_TITLE, "2026-11-30", 7),
+            {"https://www.oblenergo.kharkiv.ua/uk/node/7": post("<p>Діють ГАВ.</p>")},
+        )
+
+        result = await KharkivService(http, lambda: CURRENT).scrape(Region.KHARKIV)
+
+        assert result.schedule is None
+        assert result.notice is not None
+        assert result.notice.kinds == [NoticeKind.ACCIDENT]

@@ -154,6 +154,7 @@ class TestService:
 
         assert result.schedule is not None
         assert set(result.schedule.days) == {TODAY, TOMORROW}
+        assert result.notice is None
         assert sorted(http.urls) == sorted([GRAPHS_URL, TODAY_URL, TOMORROW_URL])
         assert http.headers[GRAPHS_URL] == JSON_HEADERS
 

@@ -165,6 +165,7 @@ class TestService:
         assert result.schedule is not None
         assert result.schedule.days[TODAY]["1"][24:28] == "2222"
         assert TOMORROW in result.schedule.days
+        assert result.notice is None
 
     async def test_a_layout_change_fails_the_scrape(self, page: str) -> None:
         http = FakeHttp(page.replace("<b>3:30</b>", "", 1))

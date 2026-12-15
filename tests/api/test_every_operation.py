@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.regions import Region
-from tests.support.database import add_schedule
+from tests.support.database import add_notice, add_schedule
 from tests.support.factories import make_schedule
 
 CACHE_CONTROL = "public, max-age=30"
@@ -39,6 +39,7 @@ OPERATIONS = [
 @pytest.fixture(autouse=True)
 async def seeded(session: AsyncSession) -> None:
     await add_schedule(session, make_schedule(Region.KYIV))
+    await add_notice(session, Region.KYIV)
 
 
 def test_the_openapi_lists_operations_to_check() -> None:

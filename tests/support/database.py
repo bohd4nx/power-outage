@@ -1,9 +1,11 @@
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.regions import RegionRow, list_regions
-from app.database.sources import record_success
+from app.database.sources import record_success, upsert_notice
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import RegionSchedule, ingest
 from tests.support.constants import MOMENT
@@ -21,6 +23,28 @@ async def add_schedule(
     """
     await ingest(session, source, schedule)
     await record_success(session, source, schedule.region, checked_at or MOMENT)
+    await session.commit()
+
+
+async def add_notice(
+    session: AsyncSession,
+    region: Region,
+    kinds: Sequence[NoticeKind] = (NoticeKind.SCHEDULED,),
+    text: str = "Діють стабілізаційні відключення.",
+    source: str = "dtek",
+    seen_at: datetime | None = None,
+    applies_on: date | None = None,
+) -> None:
+    await upsert_notice(
+        session,
+        source=source,
+        region=region,
+        kinds=kinds,
+        text=text,
+        content_hash=f"hash:{text}",
+        applies_on=applies_on,
+        now=seen_at or MOMENT,
+    )
     await session.commit()
 
 

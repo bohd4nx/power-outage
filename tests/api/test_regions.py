@@ -67,6 +67,22 @@ async def test_a_region_with_a_fresh_schedule_reports_names_sources_and_times(
     assert odesa["checked_at"] is not None
 
 
+async def test_a_region_whose_only_source_withdrew_its_schedule_is_no_data(
+    client: TestClient, session: AsyncSession
+) -> None:
+    await add_schedule(session, make_schedule(Region.ODESA))
+    await record_success(session, "dtek", Region.ODESA, MOMENT, withdrawn=True)
+    await session.commit()
+
+    odesa = by_region(client)["odeska-oblast"]
+
+    assert (odesa["status"], odesa["has_schedule"], odesa["sources"]) == (
+        "no_data",
+        False,
+        [],
+    )
+
+
 async def test_a_region_not_checked_for_a_while_is_stale(
     client: TestClient, session: AsyncSession, stale_check: datetime
 ) -> None:

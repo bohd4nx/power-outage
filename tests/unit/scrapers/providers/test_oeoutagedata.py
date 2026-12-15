@@ -9,7 +9,7 @@ from app.schedules import QUEUES
 from app.scrapers import ParseError
 from app.scrapers.dtek import DtekFact, build_schedule
 from app.scrapers.oeoutagedata import MirrorService
-from app.scrapers.oeoutagedata.constants import BASE_URL, FILES, MIRRORS
+from app.scrapers.oeoutagedata.constants import BASE_URL, FILES
 from app.scrapers.oeoutagedata.methods import parse_file
 from tests.support.constants import NOW, TODAY, TOMORROW
 from tests.support.fixtures import load_fixture
@@ -166,12 +166,13 @@ class TestService:
         assert http.urls == [f"{BASE_URL}/{FILES[region]}"]
         assert result.schedule is not None
         assert result.schedule.region is region
+        assert result.notice is None
 
     async def test_a_stale_file_is_a_check_with_no_schedule(self, lviv: str) -> None:
         mirror = MirrorService(FakeHttp(lviv), clock=lambda: NOW)
         result = await mirror.scrape(Region.CHERNIHIV)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
 
     async def test_the_day_is_judged_by_the_injected_clock(self, poltava: str) -> None:
         tomorrow = NOW + timedelta(days=1)
@@ -187,21 +188,3 @@ class TestService:
             await MirrorService(FakeHttp("{}"), clock=lambda: NOW).scrape(
                 Region.CHERNIHIV
             )
-
-
-class TestTernopil:
-    async def test_reads_its_own_file_under_its_own_source(self, poltava: str) -> None:
-        http = FakeHttp(poltava)
-        service = MirrorService(http, "ternopiloblenerho", lambda: NOW)
-
-        result = await service.scrape(Region.TERNOPIL)
-
-        assert service.source == "ternopiloblenerho"
-        assert http.urls == [f"{BASE_URL}/Ternopiloblenerho.json"]
-        assert result.schedule is not None
-        assert result.schedule.region is Region.TERNOPIL
-
-    def test_no_region_is_mirrored_by_two_sources(self) -> None:
-        regions = [region for files in MIRRORS.values() for region in files]
-
-        assert len(regions) == len(set(regions))

@@ -152,8 +152,9 @@ class TestRivneService:
 
         assert http.urls == [URL]
         assert result.schedule is not None
+        assert result.notice is None
 
     async def test_awaited_day_is_a_successful_check_with_no_schedule(self) -> None:
         result = await RivneService(FakeHttp(page()), lambda: NOW).scrape(Region.RIVNE)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)

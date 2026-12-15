@@ -5,14 +5,14 @@ from app.schedules import PowerState
 SOURCE = "poltavaoblenergo"
 
 # Сторінка самого оператора запитує в цього ендпоінта добу, передаючи поле форми
-# seldate={"date_in": "16-11-2026"}. Він відповідає HTML-блоком з інформацією
-# оператора і діаграмою черг або нічим для доби, яку ще не опубліковано.
+# seldate={"date_in": "16-11-2026"}. Він відповідає HTML-блоком з оголошенням і
+# діаграмою черг або нічим для доби, яку ще не опубліковано.
 URL = "https://www.poe.pl.ua/customs/newgpv-info.php"
 DATE_FORMAT = "%d-%m-%Y"
 
-INFO_SELECTOR = "div.gpvinfodetail"
-# Інформаційний блок закінчується там, де починається порядок черг.
-INFO_END = "Порядок відключення черг"
+NOTICE_SELECTOR = "div.gpvinfodetail"
+# Оголошення закінчується там, де починається порядок черг.
+NOTICE_END = "Порядок відключення черг"
 TABLE_SELECTOR = "table.gpv-table"
 QUEUE_SELECTOR = "td.gpv-q"
 CELL_SELECTOR = "td.gpv-c"

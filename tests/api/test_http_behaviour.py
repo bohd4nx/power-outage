@@ -7,14 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.sources import record_success
 from app.main import app
+from app.notices import NoticeKind
 from app.regions import Region
 from app.utils.dates import TIMEZONE, now
 from tests.support.constants import DAY, MOMENT
-from tests.support.database import add_schedule
+from tests.support.database import add_notice, add_schedule
 from tests.support.factories import day_slots, make_schedule
 
 CACHE_CONTROL = "public, max-age=30"
-CONDITIONAL_PATHS = ["/v1/regions", "/v1/schedules?region=kyiv"]
+CONDITIONAL_PATHS = ["/v1/regions", "/v1/notices", "/v1/schedules?region=kyiv"]
 CACHED_PATHS = [*CONDITIONAL_PATHS, "/v1/schedules/now?region=kyiv&queue=1.1"]
 ALL_PATHS = [*CACHED_PATHS, "/v1/queues?region=kyiv"]
 
@@ -22,6 +23,7 @@ ALL_PATHS = [*CACHED_PATHS, "/v1/queues?region=kyiv"]
 @pytest.fixture
 async def seeded(session: AsyncSession) -> None:
     await add_schedule(session, make_schedule(Region.KYIV))
+    await add_notice(session, Region.KYIV)
 
 
 class TestConditionalGet:
@@ -66,6 +68,18 @@ class TestConditionalGet:
         assert response.status_code == 200
         assert response.content
 
+    @pytest.mark.usefixtures("seeded")
+    def test_a_304_for_one_filter_is_not_reused_for_another(
+        self, client: TestClient
+    ) -> None:
+        etag = client.get("/v1/notices").headers["ETag"]
+
+        response = client.get(
+            "/v1/notices?kind=emergency", headers={"If-None-Match": etag}
+        )
+
+        assert response.status_code == 200
+
 
 class TestEtagChanges:
     async def test_regions_etag_changes_when_a_region_gets_data(
@@ -100,6 +114,15 @@ class TestEtagChanges:
         await session.commit()
 
         assert client.get("/v1/regions").headers["ETag"] == before
+
+    async def test_notices_etag_changes_with_a_new_notice(
+        self, client: TestClient, session: AsyncSession
+    ) -> None:
+        before = client.get("/v1/notices").headers["ETag"]
+
+        await add_notice(session, Region.KYIV, [NoticeKind.EMERGENCY])
+
+        assert client.get("/v1/notices").headers["ETag"] != before
 
 
 class TestNowEtag:
@@ -300,7 +323,7 @@ class TestGzip:
         assert len(response.json()) > 1
 
     def test_a_small_body_is_sent_as_is(self, client: TestClient) -> None:
-        response = client.get("/v1/sources", headers={"Accept-Encoding": "gzip"})
+        response = client.get("/v1/notices", headers={"Accept-Encoding": "gzip"})
 
         assert "Content-Encoding" not in response.headers
 

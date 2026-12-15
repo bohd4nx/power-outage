@@ -35,7 +35,7 @@ def time_of_day_stamp(hour: int, minute: int, current: datetime) -> datetime:
 
 
 def nearest_year(day: int, month: int, current: date) -> date | None:
-    """Дата, найближча до `current`: у текстах операторів року немає."""
+    """Дата, найближча до `current`: в оголошеннях року немає."""
     candidates = []
     for shift in (-1, 0, 1):
         try:
@@ -46,7 +46,7 @@ def nearest_year(day: int, month: int, current: date) -> date | None:
 
 
 def find_day(text: str, current: date) -> date | None:
-    """Доба, яку називає текст оператора: «dd.mm[.yyyy]», «dd <місяць>», інакше
+    """Доба, яку називає оголошення: «dd.mm[.yyyy]», «dd <місяць>», інакше
     «сьогодні»/«завтра».
     """
     match = DATE_PATTERN.search(text)

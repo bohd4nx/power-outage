@@ -1,5 +1,8 @@
 from datetime import date, datetime
 
+from selectolax.lexbor import LexborHTMLParser
+
+from app.notices import Notice
 from app.regions import Region
 from app.schedules import QUEUES, RegionSchedule
 from app.scrapers import (
@@ -7,12 +10,20 @@ from app.scrapers import (
     DATE_TIME_FORMAT,
     ParseError,
     make_schedule,
+    news_notice,
     outages_to_slots,
     parse_datetime,
     parse_json,
 )
-from app.scrapers.ivanofrankivskoblenergo.constants import OUTAGE_STATUS
+from app.scrapers.ivanofrankivskoblenergo.constants import (
+    ARTICLE_DATE_SELECTOR,
+    ARTICLE_SELECTOR,
+    ARTICLE_TITLE_SELECTOR,
+    OUTAGE_STATUS,
+)
 from app.scrapers.ivanofrankivskoblenergo.schemas import ENTRIES_ADAPTER
+from app.utils.dates import find_day
+from app.utils.text import text_of
 
 
 def build_schedule(answers: list[str], region: Region) -> RegionSchedule | None:
@@ -37,3 +48,18 @@ def build_schedule(answers: list[str], region: Region) -> RegionSchedule | None:
         if len(queues) != len(QUEUES):
             raise ParseError(f"{day} is published for {len(queues)} queues only")
     return make_schedule(region, updated_at, days)
+
+
+def extract_notice(html: str, region: Region, current: date) -> Notice | None:
+    """Найтерміновіше оголошення про режим серед свіжих статей; None, коли їх немає."""
+    items = []
+    for article in LexborHTMLParser(html).css(ARTICLE_SELECTOR):
+        title = article.css_first(ARTICLE_TITLE_SELECTOR)
+        stamp = article.css_first(ARTICLE_DATE_SELECTOR)
+        # Дату розбито тегами: «19 .11.2026».
+        published = (
+            find_day("".join(text_of(stamp).split()), current) if stamp else None
+        )
+        if title is not None and published is not None:
+            items.append((text_of(title), published))
+    return news_notice(items, region, current)

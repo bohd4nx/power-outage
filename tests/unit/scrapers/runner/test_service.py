@@ -16,7 +16,7 @@ from app.scrapers.runner.constants import MAX_CONCURRENCY
 from app.scrapers.runner.enums import Outcome
 from app.scrapers.runner.service import scrape_region
 from tests.support.factories import cycle_counts, make_schedule
-from tests.unit.scrapers.runner.fakes import FakeProvider, FakeSink
+from tests.unit.scrapers.runner.fakes import FakeProvider, FakeSink, notice
 
 LOGGER = "app.scrapers.runner.service"
 
@@ -41,11 +41,16 @@ class TestScrapeRegion:
 
     async def test_the_whole_result_goes_to_the_sink_in_one_call(self) -> None:
         provider = FakeProvider({Region.KYIV: None})
+        provider.with_notice = {Region.KYIV}
         sink = FakeSink()
 
         await outcome_of(provider, sink, Region.KYIV)
 
-        assert sink.stored[0][2].schedule == make_schedule(Region.KYIV)
+        result = sink.stored[0][2]
+        assert (result.schedule, result.notice) == (
+            make_schedule(Region.KYIV),
+            notice(Region.KYIV),
+        )
 
     async def test_a_schedule_equal_to_the_stored_one_is_unchanged(self) -> None:
         provider = FakeProvider({Region.KYIV: None})
@@ -68,6 +73,16 @@ class TestScrapeRegion:
         assert outcome is Outcome.EMPTY
         assert sink.failures == []
         assert len(sink.stored) == 1
+
+    async def test_a_notice_without_a_schedule_still_reaches_the_sink(self) -> None:
+        provider = FakeProvider({Region.DONETSK: None})
+        provider.without_schedule = {Region.DONETSK}
+        provider.with_notice = {Region.DONETSK}
+        sink = FakeSink()
+
+        await outcome_of(provider, sink, Region.DONETSK)
+
+        assert sink.stored[0][2].notice == notice(Region.DONETSK)
 
     async def test_a_parse_error_fails_the_region_and_is_logged_as_an_error(
         self, caplog: pytest.LogCaptureFixture

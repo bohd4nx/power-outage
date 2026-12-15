@@ -1,6 +1,7 @@
 import pytest
 from pydantic import BaseModel, TypeAdapter
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import SLOTS_PER_DAY, PowerState
 from app.scrapers import (
@@ -8,6 +9,7 @@ from app.scrapers import (
     has_intervals,
     intervals_to_slots,
     make_schedule,
+    notice_from,
     outages_to_slots,
     parse_datetime,
     parse_json,
@@ -225,3 +227,21 @@ class TestStampFromTime:
     ) -> None:
         with pytest.raises(ParseError, match="unreadable time"):
             stamp_from_time(hour, minute, NOW)
+
+
+class TestNoticeFrom:
+    HTML = '<div class="a"> Діють   стабілізаційні відключення. </div><p class="b"></p>'
+
+    def test_builds_the_notice_from_the_first_matching_element(self) -> None:
+        notice = notice_from(self.HTML, Region.KYIV, ".a", TODAY)
+
+        assert notice is not None
+        assert notice.region is Region.KYIV
+        assert notice.text == "Діють стабілізаційні відключення."
+        assert NoticeKind.SCHEDULED in notice.kinds
+
+    @pytest.mark.parametrize(
+        "selector", [".missing", ".b"], ids=["no element", "empty element"]
+    )
+    def test_none_when_there_is_no_text(self, selector: str) -> None:
+        assert notice_from(self.HTML, Region.KYIV, selector, TODAY) is None

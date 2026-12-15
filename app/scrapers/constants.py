@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 
 from app.regions import Region
 
@@ -21,15 +22,22 @@ TIME_DATE_FORMAT = "%H:%M %d.%m.%Y"
 JSON_HEADERS = {"Accept": "application/json"}
 
 # Області, які ми не читаємо: для Донеччини, Луганщини, Херсонщини та Криму джерел
-# немає й не буде, Суми й Вінниця віддають черги лише за адресою або за захистом від
-# автоматичного читання (див. `TODO.md`).
+# немає й не буде. Суми й Вінниця мають провайдери лише заради оголошень: графіка вони
+# не віддають.
 UNSCRAPED = frozenset(
     {
         Region.CRIMEA,
         Region.DONETSK,
         Region.KHERSON,
         Region.LUHANSK,
-        Region.SUMY,
-        Region.VINNYTSIA,
     }
 )
+
+# Новини про режим живуть не довше за день-два: старша без дати в тексті вже нічого не
+# каже.
+NEWS_FRESH_FOR_DAYS = 2
+
+# Допис про аварійний режим лишається поточним оголошенням цю добу, а скасований
+# не лишається зовсім.
+ALERT_FRESH_FOR = timedelta(hours=24)
+CANCELLED = re.compile(r"скасован", re.IGNORECASE)

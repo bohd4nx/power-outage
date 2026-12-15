@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
+from app.notices import Notice, build_notice
 from app.regions import Region
 from app.schedules import SLOTS_PER_DAY, PowerState, RegionSchedule, slots_string
 from app.scrapers import (
@@ -14,6 +15,9 @@ from app.scrapers import (
 from app.scrapers.zhytomyroblenergo.constants import (
     BACKGROUND_PATTERN,
     DATE_LABEL,
+    NOTICE_MARKER,
+    NOTICE_SELECTOR,
+    NOTICE_TAIL,
     QUEUE_LABEL,
     STATE_BY_COLOR,
     UPDATED_PATTERN,
@@ -89,3 +93,12 @@ def build_schedule(html: str, region: Region) -> RegionSchedule:
     if not days:
         raise ParseError("no schedule grid found in the page")
     return make_schedule(region=region, updated_at=extract_updated_at(html), days=days)
+
+
+def extract_notice(html: str, region: Region, current: date) -> Notice | None:
+    """None, коли на сторінці немає банера про те, що наказав НЕК."""
+    for heading in LexborHTMLParser(html).css(NOTICE_SELECTOR):
+        text = clean(heading.text())
+        if NOTICE_MARKER in text.lower():
+            return build_notice(region, text.split(NOTICE_TAIL)[0], current)
+    return None

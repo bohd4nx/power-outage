@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES, SLOTS_PER_DAY, RegionSchedule
 from app.scrapers import ParseError
@@ -135,8 +136,51 @@ class TestBuildResult:
             schedule_of(html)
 
 
+class TestNotice:
+    def test_the_newest_post_is_a_scheduled_and_accident_announcement(self) -> None:
+        result = build_result(page(), Region.ZAPORIZHZHIA, EVENING)
+
+        assert result.notice is not None
+        assert result.notice.region is Region.ZAPORIZHZHIA
+        # Хвіст допису каже про ГАВ/СГАВ: аварійні відключення діють поза графіком.
+        assert result.notice.kinds == [NoticeKind.ACCIDENT, NoticeKind.SCHEDULED]
+        assert result.notice.text.startswith(
+            "За вказівкою НЕК “Укренерго” оновлено ГПВ"
+        )
+
+    def test_the_emergency_schedule_warning_at_the_end_of_the_post_is_kept(
+        self,
+    ) -> None:
+        result = build_result(page(), Region.ZAPORIZHZHIA, EVENING)
+
+        assert result.notice is not None
+        assert "(ГАВ)" in result.notice.text
+        assert "(СГАВ)" in result.notice.text
+        assert "1.1:" not in result.notice.text
+
+    def test_a_post_without_the_closing_warning_gives_only_the_intro(self) -> None:
+        html = page()
+        without_newest = (
+            html[: html.index("<article")]
+            + html[html.index('<article id="post-393147"') :]
+        )
+
+        result = build_result(without_newest, Region.ZAPORIZHZHIA, EVENING)
+
+        assert result.notice is not None
+        assert result.notice.text.endswith("оновлено ГПВ на 16 Листопада.")
+
+    def test_a_relative_day_in_the_intro_is_counted_from_the_clock(self) -> None:
+        html = page().replace("ГПВ на 16 Листопада.", "ГПВ на завтра.", 1)
+
+        result = build_result(html, Region.ZAPORIZHZHIA, EVENING)
+
+        assert result.notice is not None
+        assert result.notice.applies_on == TOMORROW
+
+
 class TestZaporizhzhiaService:
-    async def test_reads_the_feed_into_schedule(self) -> None:
+    async def test_reads_the_feed_into_schedule_and_notice(self) -> None:
         http = FakeHttp(page())
 
         result = await ZaporizhzhiaService(http, lambda: EVENING).scrape(
@@ -146,6 +190,7 @@ class TestZaporizhzhiaService:
         assert http.urls == [URL]
         assert result.schedule is not None
         assert list(result.schedule.days) == [TODAY]
+        assert result.notice is not None
 
     async def test_page_without_the_marker_is_rejected_before_parsing(self) -> None:
         http = FakeHttp("<html>Just a moment...</html>")

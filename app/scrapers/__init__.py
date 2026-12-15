@@ -1,5 +1,7 @@
 from app.scrapers.client import HttpProvider, ScrapeClient
 from app.scrapers.constants import (
+    ALERT_FRESH_FOR,
+    CANCELLED,
     DATE_FORMAT,
     DATE_TIME_FORMAT,
     JSON_HEADERS,
@@ -14,9 +16,13 @@ from app.scrapers.exceptions import (
     SourceUnavailableError,
 )
 from app.scrapers.methods import (
+    alert_notice,
     has_intervals,
     intervals_to_slots,
     make_schedule,
+    news_notice,
+    news_notices,
+    notice_from,
     outages_to_slots,
     parse_datetime,
     parse_json,
@@ -46,6 +52,8 @@ from app.scrapers.runner import (
 from app.scrapers.schemas import AliasedModel, ScrapeResult
 
 __all__ = [
+    "ALERT_FRESH_FOR",
+    "CANCELLED",
     "DATE_FORMAT",
     "DATE_TIME_FORMAT",
     "JSON_HEADERS",
@@ -68,12 +76,16 @@ __all__ = [
     "Sink",
     "SourceBlockedError",
     "SourceUnavailableError",
+    "alert_notice",
     "current_posts",
     "day_post",
     "has_intervals",
     "intervals_to_slots",
     "linked_posts",
     "make_schedule",
+    "news_notice",
+    "news_notices",
+    "notice_from",
     "outages_to_slots",
     "parse_datetime",
     "parse_json",

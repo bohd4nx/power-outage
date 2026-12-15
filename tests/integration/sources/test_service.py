@@ -78,3 +78,24 @@ async def test_the_check_is_left_to_the_caller_to_commit(
     await session.rollback()
 
     assert (await get_region_row(session, Region.KYIV)).sources == []
+
+
+async def test_withdrawal_is_set_by_a_check_and_cleared_by_the_next_plain_one(
+    session: AsyncSession,
+) -> None:
+    await report_check(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+    assert (await status(session, "dtek", Region.KYIV)).schedule_withdrawn is True
+
+    await report_check(session, "dtek", Region.KYIV, MOMENT)
+
+    assert (await status(session, "dtek", Region.KYIV)).schedule_withdrawn is False
+
+
+async def test_a_failed_check_leaves_the_withdrawal_alone(
+    session: AsyncSession,
+) -> None:
+    await report_check(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+
+    await report_check(session, "dtek", Region.KYIV, MOMENT, "boom")
+
+    assert (await status(session, "dtek", Region.KYIV)).schedule_withdrawn is True

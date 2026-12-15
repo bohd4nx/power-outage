@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from app.database import session_factory
+from app.notices import sync_notice
 from app.regions import Region
 from app.schedules import ingest, prune_history
 from app.scrapers.schemas import ScrapeResult
@@ -10,8 +11,8 @@ from app.utils.dates import now
 
 
 class DatabaseSink:
-    """Результат візиту до джерела — графік і успішна перевірка — лягає в базу
-    однією транзакцією: або все, або нічого. Кожен виклик відкриває власну
+    """Результат візиту до джерела — графік, оголошення й успішна перевірка — лягає в
+    базу однією транзакцією: або все, або нічого. Кожен виклик відкриває власну
     коротку сесію, тож області ніколи не чекають одна одної.
     """
 
@@ -28,7 +29,10 @@ class DatabaseSink:
                 else await ingest(session, source, result.schedule, dated=result.dated)
             )
             moment = self.clock()
-            await report_check(session, source, region, moment)
+            await sync_notice(session, source, region, result.notice, moment)
+            await report_check(
+                session, source, region, moment, withdrawn=result.withdrawn
+            )
             await session.commit()
         return changed
 

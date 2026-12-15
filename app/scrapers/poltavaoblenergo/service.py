@@ -18,7 +18,9 @@ class PoltavaService(HttpProvider):
         days = await asyncio.gather(
             *(self.read_day(day, current) for day in today_and_tomorrow(current.date()))
         )
-        return schedule_from_posts(region, [post for post in days if post])
+        return schedule_from_posts(
+            region, [post for post in days if post], current.date()
+        )
 
     async def read_day(self, day: date, current: datetime) -> DayPost | None:
         seldate = json.dumps({"date_in": day.strftime(DATE_FORMAT)})

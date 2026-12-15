@@ -1,8 +1,9 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES
 from app.scrapers import ParseError
@@ -11,13 +12,15 @@ from app.scrapers.kirovohradoblenergo.constants import (
     GRAPHS_URL,
     PAGE_URL,
     SLOT_TIMES,
+    WARNINGS_URL,
 )
 from app.scrapers.kirovohradoblenergo.methods import (
     build_schedule,
     extract_token,
+    find_post,
     times_to_slots,
 )
-from tests.support.constants import NOW, TODAY
+from tests.support.constants import NOW, TODAY, TOMORROW
 from tests.support.fixtures import load_fixture
 from tests.support.http import PostHttp
 
@@ -34,6 +37,28 @@ def graphs() -> str:
 @pytest.fixture
 def page() -> str:
     return load_fixture("kirovohrad_page.html")
+
+
+@pytest.fixture
+def warnings() -> str:
+    return load_fixture("kirovohrad_warnings.html")
+
+
+@pytest.fixture
+def warning() -> str:
+    return load_fixture("kirovohrad_warning.html")
+
+
+POST_URL = "https://kiroe.com.ua/warning/outage-forecast-november-17-2026"
+
+
+def pages(page: str) -> dict[str, str]:
+    """Сторінки, які читає провайдер: сітка та розділ «Попередження»."""
+    return {
+        PAGE_URL: page,
+        WARNINGS_URL: load_fixture("kirovohrad_warnings.html"),
+        POST_URL: load_fixture("kirovohrad_warning.html"),
+    }
 
 
 class TestTimesToSlots:
@@ -127,11 +152,13 @@ class TestService:
     async def test_the_service_posts_the_token_it_found_with_the_ajax_headers(
         self, page: str, graphs: str
     ) -> None:
-        http = PostHttp({"*": graphs}, pages={PAGE_URL: page})
+        http = PostHttp({"*": graphs}, pages=pages(page))
 
         await KirovohradService(http, lambda: NOW).scrape(Region.KIROVOHRAD)
 
-        assert sorted(http.urls) == sorted([PAGE_URL, GRAPHS_URL])
+        assert sorted(http.urls) == sorted(
+            [PAGE_URL, GRAPHS_URL, WARNINGS_URL, POST_URL]
+        )
         ((url, data, headers),) = http.posts
         assert (url, data) == (GRAPHS_URL, {"ajax": 1, "token": "abc123token"})
         assert headers == {"X-Requested-With": "XMLHttpRequest", "Referer": PAGE_URL}
@@ -139,7 +166,7 @@ class TestService:
     async def test_the_schedule_is_filed_under_today_and_stamped_with_the_clock(
         self, page: str, graphs: str
     ) -> None:
-        http = PostHttp({"*": graphs}, pages={PAGE_URL: page})
+        http = PostHttp({"*": graphs}, pages=pages(page))
 
         result = await KirovohradService(http, lambda: NOW).scrape(Region.KIROVOHRAD)
 
@@ -150,16 +177,64 @@ class TestService:
     async def test_the_result_says_the_source_names_no_day(
         self, page: str, graphs: str
     ) -> None:
-        http = PostHttp({"*": graphs}, pages={PAGE_URL: page})
+        http = PostHttp({"*": graphs}, pages=pages(page))
 
         result = await KirovohradService(http, lambda: NOW).scrape(Region.KIROVOHRAD)
 
         assert result.dated is False
 
     async def test_a_page_without_the_token_fails_before_the_post(self) -> None:
-        http = PostHttp(pages={PAGE_URL: "ajaxToken;"})
+        http = PostHttp(pages=pages("ajaxToken;"))
 
         with pytest.raises(ParseError, match="no ajax token"):
             await KirovohradService(http, lambda: NOW).scrape(Region.KIROVOHRAD)
 
         assert http.posts == []
+
+
+class TestFindPost:
+    def test_the_newest_post_of_today_or_tomorrow_is_the_one(
+        self, warnings: str
+    ) -> None:
+        assert find_post(warnings, TODAY) == POST_URL
+
+    def test_with_only_todays_post_it_is_todays(self, warnings: str) -> None:
+        assert find_post(warnings, date(2026, 11, 15)) == POST_URL.replace("17", "16")
+
+    def test_a_listing_without_a_post_for_these_days_has_none(
+        self, warnings: str
+    ) -> None:
+        assert find_post(warnings, date(2026, 11, 20)) is None
+
+    def test_a_month_the_site_does_not_spell_in_english_is_skipped(self) -> None:
+        index = '<a href="warning/outage-forecast-listopad-17-2026"></a>'
+
+        assert find_post(index, TODAY) is None
+
+
+class TestNotice:
+    async def test_the_post_of_the_next_day_is_the_announcement(
+        self, page: str, graphs: str
+    ) -> None:
+        http = PostHttp({"*": graphs}, pages=pages(page))
+
+        result = await KirovohradService(http, lambda: NOW).scrape(Region.KIROVOHRAD)
+
+        assert result.notice is not None
+        assert result.notice.kinds == [NoticeKind.SCHEDULED]
+        assert result.notice.applies_on == TOMORROW
+        assert "з 06:00 до 14:00 – 2 черги" in result.notice.text
+
+    async def test_no_post_for_these_days_clears_the_announcement(
+        self, page: str, graphs: str
+    ) -> None:
+        index = '<div class="blog_news_grid"></div>'
+        http = PostHttp(
+            {"*": graphs},
+            pages={PAGE_URL: page, WARNINGS_URL: index},
+        )
+
+        result = await KirovohradService(http, lambda: NOW).scrape(Region.KIROVOHRAD)
+
+        assert result.notice is None
+        assert POST_URL not in http.urls

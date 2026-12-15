@@ -1,10 +1,15 @@
 from collections.abc import Mapping, Sequence
 
+from app.notices import Notice, NoticeKind
 from app.regions import Region
 from app.scrapers import ScrapeResult
 from tests.support.factories import make_schedule
 
 SOURCE = "fake"
+
+
+def notice(region: Region) -> Notice:
+    return Notice(region=region, kinds=[NoticeKind.SCHEDULED], text="Діють відключення")
 
 
 class FakeProvider:
@@ -18,17 +23,21 @@ class FakeProvider:
         self.requested: list[Region] = []
         self.without_schedule: set[Region] = set()
         self.zeros: set[Region] = set()
+        self.with_notice: set[Region] = set()
 
     async def scrape(self, region: Region) -> ScrapeResult:
         self.requested.append(region)
         outcome = self.outcomes[region]
         if outcome is not None:
             raise outcome
+        notice_of = notice(region) if region in self.with_notice else None
         if region in self.without_schedule:
-            return ScrapeResult()
+            return ScrapeResult(notice=notice_of)
         if region in self.zeros:
-            return ScrapeResult(schedule=make_schedule(region, {"1.1": "0" * 48}))
-        return ScrapeResult(schedule=make_schedule(region))
+            schedule = make_schedule(region, {"1.1": "0" * 48})
+        else:
+            schedule = make_schedule(region)
+        return ScrapeResult(schedule=schedule, notice=notice_of)
 
 
 class FakeSink:

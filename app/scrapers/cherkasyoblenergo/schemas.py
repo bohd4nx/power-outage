@@ -5,8 +5,10 @@ from pydantic import AliasPath, BaseModel, Field, TypeAdapter
 from app.scrapers import AliasedModel
 
 
-class PostItem(BaseModel):
+class PostItem(AliasedModel):
     slug: str
+    title: str
+    published_at: datetime = Field(alias="publishedAt")
 
 
 class PostList(BaseModel):

@@ -365,6 +365,33 @@ class TestSourceChoice:
         for source, (first, second) in grids.items():
             assert served[source] == {TODAY: {"1.1": first}, TOMORROW: {"1.1": second}}
 
+    async def test_a_withdrawn_source_is_neither_served_nor_an_alternative(
+        self, client: TestClient, session: AsyncSession
+    ) -> None:
+        await add_schedule(
+            session, make_schedule(Region.KYIV, {"1.1": ZEROS}), source="yasno"
+        )
+        await add_schedule(
+            session, make_schedule(Region.KYIV, {"1.1": MORNING}), source="dtek"
+        )
+        await record_success(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+        await session.commit()
+
+        (kyiv,) = client.get("/v1/schedules?region=kyiv").json()
+
+        assert kyiv["source"] == "yasno"
+        assert kyiv["alternatives"] == []
+
+    async def test_a_region_with_every_source_withdrawn_is_a_404(
+        self, client: TestClient, session: AsyncSession
+    ) -> None:
+        await add_schedule(session, make_schedule(Region.KYIV))
+        await record_success(session, "dtek", Region.KYIV, MOMENT, withdrawn=True)
+        await session.commit()
+
+        assert client.get("/v1/schedules?region=kyiv").status_code == 404
+        assert client.get("/v1/queues?region=kyiv").status_code == 404
+
     async def test_a_fresh_source_beats_a_stale_one_of_higher_priority(
         self, client: TestClient, session: AsyncSession, stale_check: datetime
     ) -> None:

@@ -31,6 +31,7 @@ async def test_a_successful_source_is_ok(
     assert item["region"] == "kyiv"
     assert item["status"] == "ok"
     assert item["consecutive_failures"] == 0
+    assert item["schedule_withdrawn"] is False
 
 
 async def test_a_recent_failure_after_a_success_is_failing(

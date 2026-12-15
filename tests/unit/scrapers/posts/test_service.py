@@ -1,7 +1,7 @@
 import asyncio
 import re
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 
 import pytest
@@ -128,7 +128,7 @@ class TestPostsConcurrency:
 
 
 class TestPostsService:
-    async def test_builds_the_schedule_from_the_posts(self) -> None:
+    async def test_builds_the_schedule_and_the_notice_from_the_posts(self) -> None:
         http = FakeHttp(
             {
                 URL: index(16, 17),
@@ -143,6 +143,8 @@ class TestPostsService:
         assert result.schedule is not None
         assert result.schedule.region is Region.CHERKASY
         assert set(result.schedule.days) == {TODAY, TOMORROW}
+        assert result.notice is not None
+        assert result.notice.text == "Діють відключення."
 
     async def test_the_index_is_read_from_index_url_and_posts_from_url(self) -> None:
         feed = f"{URL}/feed?page=1"
@@ -207,7 +209,7 @@ class TestPostsService:
 
         result = await PostsService(http, SITE, lambda: NOW).scrape(Region.CHERKASY)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
 
     async def test_keeps_this_months_post_when_another_months_shares_its_number(
         self,
@@ -234,7 +236,7 @@ class TestPostsService:
 
         result = await PostsService(http, SITE, lambda: NOW).scrape(Region.CHERKASY)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
         assert http.urls == [URL]
 
     async def test_posts_none_of_which_is_a_schedule_are_a_layout_change(self) -> None:
@@ -255,3 +257,27 @@ class TestPostsService:
 
         with pytest.raises(ParseError, match="layout changed"):
             await PostsService(http, SITE, lambda: NOW).scrape(Region.CHERKASY)
+
+
+class TestPostsNoticeDay:
+    @pytest.mark.parametrize(
+        ("clock", "expected"),
+        [
+            pytest.param(NOW, TOMORROW, id="now"),
+            pytest.param(
+                NOW + timedelta(days=1), TOMORROW + timedelta(days=1), id="a-day-later"
+            ),
+        ],
+    )
+    async def test_a_relative_day_in_the_post_is_counted_from_the_clock(
+        self, clock: datetime, expected: date
+    ) -> None:
+        post = article("ГПВ на 17 листопада").replace(
+            "відключення.", "відключення завтра."
+        )
+        http = FakeHttp({URL: index(17), f"{URL}/p/17-x": post})
+
+        result = await PostsService(http, SITE, lambda: clock).scrape(Region.CHERKASY)
+
+        assert result.notice is not None
+        assert result.notice.applies_on == expected

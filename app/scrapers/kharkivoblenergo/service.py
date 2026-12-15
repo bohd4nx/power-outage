@@ -1,10 +1,13 @@
 import asyncio
 
+from app.notices import most_urgent
 from app.regions import Region
 from app.scrapers import HttpProvider, ScrapeResult, schedule_from_posts
 from app.scrapers.kharkivoblenergo.constants import NEWS_MARKER, POST_MARKER, SOURCE
 from app.scrapers.kharkivoblenergo.methods import (
+    alert_items,
     news_urls,
+    parse_alert,
     parse_news,
     parse_posts,
     post_body,
@@ -33,5 +36,13 @@ class KharkivService(HttpProvider):
         news = list(
             {item.url: item for page in pages for item in parse_news(page)}.values()
         )
-        schedules = await self.read_posts(schedule_items(news, current))
-        return schedule_from_posts(region, parse_posts(schedules, current))
+        schedules, alerts = await asyncio.gather(
+            self.read_posts(schedule_items(news, current)),
+            self.read_posts(alert_items(news, current)),
+        )
+        result = schedule_from_posts(
+            region, parse_posts(schedules, current), current.date()
+        )
+        alert = parse_alert(alerts, region, current)
+        notice = most_urgent([n for n in (alert, result.notice) if n])
+        return ScrapeResult(schedule=result.schedule, notice=notice)

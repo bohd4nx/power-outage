@@ -202,6 +202,7 @@ class TestService:
         assert sorted(http.urls) == sorted(documents)
         assert result.schedule is not None
         assert result.schedule.region is Region.MYKOLAIV
+        assert result.notice is None
 
     async def test_an_empty_schedule_list_is_a_check_with_no_schedule(
         self, documents: dict[str, str]
@@ -210,7 +211,7 @@ class TestService:
 
         result = await MykolaivService(http, lambda: NOW).scrape(Region.MYKOLAIV)
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
 
     async def test_the_clock_is_the_updated_at_of_a_day_without_entries(
         self, documents: dict[str, str]

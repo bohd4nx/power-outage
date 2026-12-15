@@ -44,10 +44,10 @@ class TestIntroText:
 
         assert intro_text(text) == "ГПВ на 16 листопада."
 
-    def test_a_text_without_queues_is_all_intro(self) -> None:
+    def test_a_text_without_queues_is_all_announcement(self) -> None:
         assert intro_text("  Просто   новина ") == "Просто новина"
 
-    def test_a_text_that_starts_with_a_queue_has_no_intro(self) -> None:
+    def test_a_text_that_starts_with_a_queue_has_no_announcement(self) -> None:
         assert intro_text("1.1 10:00-12:00") == ""
 
 
@@ -270,7 +270,7 @@ class TestUpdateMarker:
 
 
 class TestScheduleFromPosts:
-    def test_the_newest_post_of_a_day_is_its_schedule(
+    def test_the_newest_post_of_a_day_is_its_schedule_and_the_latest_is_the_notice(
         self,
     ) -> None:
         posts = [
@@ -279,27 +279,37 @@ class TestScheduleFromPosts:
             post(TOMORROW, 22, OFF, "tomorrow"),
         ]
 
-        result = schedule_from_posts(Region.CHERKASY, posts)
+        result = schedule_from_posts(Region.CHERKASY, posts, TODAY)
 
         assert result.schedule is not None
         assert result.schedule.days[TODAY]["1.1"] == OFF * SLOTS_PER_DAY
         assert set(result.schedule.days) == {TODAY, TOMORROW}
         assert result.schedule.updated_at == posts[2].updated_at
+        assert result.notice is not None
+        assert result.notice.text == "tomorrow"
 
     def test_posts_that_are_not_schedules_are_skipped_among_real_ones(self) -> None:
-        result = schedule_from_posts(Region.CHERKASY, [None, post(TODAY, 10)])
+        result = schedule_from_posts(Region.CHERKASY, [None, post(TODAY, 10)], TODAY)
 
         assert result.schedule is not None
         assert set(result.schedule.days) == {TODAY}
 
-    def test_no_posts_is_a_successful_check_of_a_source_with_nothing(self) -> None:
-        result = schedule_from_posts(Region.CHERKASY, [])
+    def test_a_schedule_without_an_announcement_has_no_notice(self) -> None:
+        result = schedule_from_posts(
+            Region.CHERKASY, [post(TODAY, 10, intro="")], TODAY
+        )
 
-        assert result.schedule is None
+        assert result.schedule is not None
+        assert result.notice is None
+
+    def test_no_posts_is_a_successful_check_of_a_source_with_nothing(self) -> None:
+        result = schedule_from_posts(Region.CHERKASY, [], TODAY)
+
+        assert (result.schedule, result.notice) == (None, None)
 
     def test_posts_found_but_none_listing_queues_is_a_layout_change(self) -> None:
         with pytest.raises(ParseError, match="none lists queues"):
-            schedule_from_posts(Region.CHERKASY, [None, None])
+            schedule_from_posts(Region.CHERKASY, [None, None], TODAY)
 
     def test_an_invalid_queue_name_in_a_post_is_a_parse_error(self) -> None:
         bad = DayPost(
@@ -307,7 +317,7 @@ class TestScheduleFromPosts:
         )
 
         with pytest.raises(ParseError, match="invalid schedule"):
-            schedule_from_posts(Region.CHERKASY, [bad])
+            schedule_from_posts(Region.CHERKASY, [bad], TODAY)
 
 
 class TestCurrentPosts:

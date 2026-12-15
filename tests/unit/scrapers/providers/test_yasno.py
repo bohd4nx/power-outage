@@ -1,15 +1,16 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import SLOTS_PER_DAY
 from app.scrapers import ParseError, parse_json
 from app.scrapers.yasno import OPERATORS, YasnoService
 from app.scrapers.yasno.constants import BASE_URL
-from app.scrapers.yasno.methods import build_schedule, day_slots
+from app.scrapers.yasno.methods import build_schedule, day_slots, extract_notice
 from app.scrapers.yasno.schemas import GROUPS_ADAPTER, Day
 from tests.support.constants import NOW, TODAY, TOMORROW
 from tests.support.fixtures import load_fixture
@@ -222,6 +223,32 @@ class TestDaySlots:
         assert day_slots(stretch) == "1" * 47 + "2"
 
 
+class TestExtractNotice:
+    def test_emergency_day_is_an_emergency_announcement(self) -> None:
+        notice = extract_notice(
+            groups_of(payload(emergency("2026-11-16"))), Region.KYIV, TODAY
+        )
+
+        assert notice is not None
+        assert notice.region is Region.KYIV
+        assert notice.kinds == [NoticeKind.EMERGENCY]
+        assert notice.text == "Діють екстрені відключення 16.11.2026."
+        assert notice.applies_on == TODAY
+
+    def test_every_emergency_day_is_named_once_in_date_order(self) -> None:
+        text = payload(emergency("2026-11-16"), emergency("2026-11-17"))
+
+        notice = extract_notice(groups_of(text), Region.KYIV, TODAY)
+
+        assert notice is not None
+        assert notice.text == "Діють екстрені відключення 16.11.2026 та 17.11.2026."
+
+    def test_regular_schedule_has_no_announcement(self) -> None:
+        groups = groups_of(load_fixture("yasno_kyiv.json"))
+
+        assert extract_notice(groups, Region.KYIV, TODAY) is None
+
+
 class TestYasnoService:
     async def test_kyiv_reads_its_own_endpoint_into_a_schedule_only(self) -> None:
         http = FakeHttp(load_fixture("yasno_kyiv.json"))
@@ -230,6 +257,7 @@ class TestYasnoService:
 
         assert http.urls == [KYIV_URL]
         assert result.schedule is not None
+        assert result.notice is None
 
     async def test_dnipro_reads_its_own_endpoint(self) -> None:
         http = FakeHttp(load_fixture("yasno_dnipro_dnem.json"))
@@ -266,7 +294,7 @@ class TestYasnoService:
             (Region.DNIPROPETROVSK,),
         ]
 
-    async def test_emergency_tomorrow_gives_today_schedule(self) -> None:
+    async def test_emergency_tomorrow_gives_today_schedule_and_a_notice(self) -> None:
         text = payload(day(WHOLE_DAY_ON), emergency("2026-11-17"))
 
         result = await YasnoService(FakeHttp(text), "yasno", lambda: NOW).scrape(
@@ -275,6 +303,38 @@ class TestYasnoService:
 
         assert result.schedule is not None
         assert list(result.schedule.days) == [TODAY]
+        assert result.notice is not None
+        assert result.notice.text == "Діють екстрені відключення 17.11.2026."
+
+    async def test_emergency_days_without_any_schedule_withdraw_it(self) -> None:
+        text = payload(emergency("2026-11-16"))
+
+        result = await YasnoService(FakeHttp(text), "yasno", lambda: NOW).scrape(
+            Region.KYIV
+        )
+
+        assert result.schedule is None
+        assert result.withdrawn is True
+
+    async def test_a_published_day_beside_an_emergency_one_is_not_a_withdrawal(
+        self,
+    ) -> None:
+        text = payload(day(WHOLE_DAY_ON), emergency("2026-11-17"))
+
+        result = await YasnoService(FakeHttp(text), "yasno", lambda: NOW).scrape(
+            Region.KYIV
+        )
+
+        assert result.withdrawn is False
+
+    async def test_a_day_waiting_for_its_schedule_is_not_a_withdrawal(self) -> None:
+        text = payload(day([], "WaitingForSchedule"))
+
+        result = await YasnoService(FakeHttp(text), "yasno", lambda: NOW).scrape(
+            Region.KYIV
+        )
+
+        assert result.withdrawn is False
 
     async def test_nothing_published_is_a_successful_empty_check(self) -> None:
         text = payload(day([], "WaitingForSchedule"))
@@ -283,7 +343,7 @@ class TestYasnoService:
             Region.KYIV
         )
 
-        assert result.schedule is None
+        assert (result.schedule, result.notice) == (None, None)
 
     async def test_unaligned_stretch_fails_the_scrape(self) -> None:
         text = payload(day([{"start": 10, "end": 60, "type": "Definite"}]))
@@ -296,3 +356,20 @@ class TestYasnoService:
             await YasnoService(FakeHttp("{}["), "yasno", lambda: NOW).scrape(
                 Region.KYIV
             )
+
+
+class TestNoticeDay:
+    @pytest.mark.parametrize(
+        "clock", [NOW, NOW + timedelta(days=1)], ids=["now", "a-day-later"]
+    )
+    async def test_the_day_of_the_notice_is_the_one_yasno_names_whatever_the_clock(
+        self, clock: datetime
+    ) -> None:
+        text = payload(day(WHOLE_DAY_ON), emergency("2026-11-17"))
+
+        result = await YasnoService(FakeHttp(text), "yasno", lambda: clock).scrape(
+            Region.KYIV
+        )
+
+        assert result.notice is not None
+        assert result.notice.applies_on == date(2026, 11, 17)

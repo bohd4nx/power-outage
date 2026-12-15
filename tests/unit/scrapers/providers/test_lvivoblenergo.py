@@ -2,16 +2,19 @@ from datetime import date, datetime
 
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES, SLOTS_PER_DAY
 from app.scrapers import JSON_HEADERS, ParseError
 from app.scrapers.lvivoblenergo import LvivService
 from app.scrapers.lvivoblenergo.constants import (
+    NEWS_URL,
     TODAY_URL,
     TOMORROW_URL,
 )
 from app.scrapers.lvivoblenergo.methods import (
     build_schedule,
+    extract_notice,
     parse_item,
 )
 from app.utils.dates import TIMEZONE
@@ -28,6 +31,10 @@ def today() -> str:
 
 def empty() -> str:
     return load_fixture("lvivoblenergo_empty.json")
+
+
+def news() -> str:
+    return load_fixture("lvivoblenergo_news.json")
 
 
 class TestParseItem:
@@ -125,21 +132,44 @@ class TestBuildSchedule:
         assert schedule.days[DAY]["1.1"].startswith("1" * 40 + "2" * 4)
 
 
+class TestExtractNotice:
+    def test_a_fresh_news_title_about_the_schedule_is_the_notice(self) -> None:
+        notice = extract_notice(news(), Region.LVIV, date(2026, 10, 2))
+
+        assert notice is not None
+        assert notice.kinds == [NoticeKind.SCHEDULED]
+        assert notice.text.startswith("Оновлені графіки погодинних вимкнень")
+
+    def test_a_news_item_older_than_two_days_is_not_an_announcement(self) -> None:
+        assert extract_notice(news(), Region.LVIV, date(2026, 10, 4)) is None
+
+    def test_an_app_advert_that_lists_outage_kinds_is_not_an_announcement(
+        self,
+    ) -> None:
+        assert extract_notice(news(), Region.LVIV, date(2026, 11, 22)) is None
+
+    def test_not_a_list_is_a_parse_error(self) -> None:
+        with pytest.raises(ParseError):
+            extract_notice("{}", Region.LVIV, date(2026, 11, 22))
+
+
 class TestService:
     async def test_polls_today_and_tomorrow_only(self) -> None:
-        http = FakeHttp({TODAY_URL: today(), TOMORROW_URL: empty()})
+        http = FakeHttp({TODAY_URL: today(), TOMORROW_URL: empty(), NEWS_URL: "[]"})
 
         result = await LvivService(http, lambda: NOW).scrape(Region.LVIV)
 
         assert result.schedule is not None
-        assert sorted(http.urls) == sorted([TODAY_URL, TOMORROW_URL])
+        assert result.notice is None
+        assert sorted(http.urls) == sorted([TODAY_URL, TOMORROW_URL, NEWS_URL])
         assert http.headers == {
             TODAY_URL: JSON_HEADERS,
             TOMORROW_URL: JSON_HEADERS,
+            NEWS_URL: JSON_HEADERS,
         }
 
     async def test_empty_items_are_a_successful_check_without_a_schedule(self) -> None:
-        http = FakeHttp({TODAY_URL: empty(), TOMORROW_URL: empty()})
+        http = FakeHttp({TODAY_URL: empty(), TOMORROW_URL: empty(), NEWS_URL: "[]"})
 
         result = await LvivService(http, lambda: NOW).scrape(Region.LVIV)
 

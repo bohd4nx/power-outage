@@ -1,5 +1,8 @@
+from datetime import date, datetime, timedelta
+
 import pytest
 
+from app.notices import NoticeKind
 from app.regions import Region
 from app.schedules import QUEUES, SLOTS_PER_DAY
 from app.scrapers import ParseError
@@ -8,6 +11,7 @@ from app.scrapers.zhytomyroblenergo.constants import URL
 from app.scrapers.zhytomyroblenergo.methods import (
     build_schedule,
     extract_days,
+    extract_notice,
     extract_updated_at,
 )
 from tests.support.constants import NOW, TODAY, TOMORROW
@@ -121,8 +125,33 @@ class TestBuildSchedule:
             build_schedule(html, Region.ZHYTOMYR)
 
 
+class TestExtractNotice:
+    def test_banner_is_a_scheduled_announcement_with_network_limits(
+        self,
+    ) -> None:
+        notice = extract_notice(page(), Region.ZHYTOMYR, TODAY)
+
+        assert notice is not None
+        assert notice.region is Region.ZHYTOMYR
+        assert notice.kinds == [NoticeKind.NETWORK_LIMITS, NoticeKind.SCHEDULED]
+        assert notice.applies_on == date(2026, 11, 16)
+        assert notice.text.startswith("УВАГА! ВАЖЛИВА ІНФОРМАЦІЯ! На 16.11.2026р.")
+        assert "з 22:00 до 24:00 - 2,0 черги" in notice.text
+        assert notice.text.endswith("2,0 черги")
+        assert "Пошук" not in notice.text
+
+    def test_page_without_the_banner_has_no_announcement(self) -> None:
+        html = page()
+        html = html[: html.index("<h3")] + html[html.index("</h3>") + 5 :]
+
+        assert extract_notice(html, Region.ZHYTOMYR, TODAY) is None
+
+    def test_a_heading_without_the_marker_is_not_an_announcement(self) -> None:
+        assert extract_notice("<h3>Новини</h3>", Region.ZHYTOMYR, TODAY) is None
+
+
 class TestZhytomyrService:
-    async def test_reads_the_search_page_into_schedule(self) -> None:
+    async def test_reads_the_search_page_into_schedule_and_notice(self) -> None:
         http = FakeHttp(page())
 
         result = await ZhytomyrService(http, lambda: NOW).scrape(Region.ZHYTOMYR)
@@ -130,6 +159,11 @@ class TestZhytomyrService:
         assert http.urls == [URL]
         assert result.schedule is not None
         assert list(result.schedule.days) == [TODAY]
+        assert result.notice is not None
+        assert result.notice.kinds == [
+            NoticeKind.NETWORK_LIMITS,
+            NoticeKind.SCHEDULED,
+        ]
 
     async def test_page_without_the_marker_is_rejected_before_parsing(self) -> None:
         http = FakeHttp("<html>Just a moment...</html>")
@@ -142,3 +176,22 @@ class TestZhytomyrService:
 
         with pytest.raises(ParseError, match="unknown slot colour"):
             await ZhytomyrService(http, lambda: NOW).scrape(Region.ZHYTOMYR)
+
+
+class TestNoticeDay:
+    @pytest.mark.parametrize(
+        ("clock", "expected"),
+        [
+            pytest.param(NOW, TODAY, id="now"),
+            pytest.param(NOW + timedelta(days=1), TOMORROW, id="a-day-later"),
+        ],
+    )
+    async def test_a_relative_day_in_the_banner_is_counted_from_the_clock(
+        self, clock: datetime, expected: date
+    ) -> None:
+        http = FakeHttp(page().replace("На 16.11.2026р.", "На сьогодні"))
+
+        result = await ZhytomyrService(http, lambda: clock).scrape(Region.ZHYTOMYR)
+
+        assert result.notice is not None
+        assert result.notice.applies_on == expected
