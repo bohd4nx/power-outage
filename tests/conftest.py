@@ -71,7 +71,9 @@ async def engine(migrated_url: str) -> AsyncIterator[AsyncEngine]:
     """Мігрована база з порожніми таблицями даних (початкові `regions` лишаються)."""
     test_engine = create_async_engine(migrated_url, poolclass=NullPool)
     async with test_engine.begin() as connection:
-        await connection.execute(text("TRUNCATE source_regions RESTART IDENTITY"))
+        await connection.execute(
+            text("TRUNCATE schedule_snapshots, source_regions RESTART IDENTITY")
+        )
     yield test_engine
     await test_engine.dispose()
 
