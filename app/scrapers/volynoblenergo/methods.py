@@ -1,12 +1,10 @@
 from datetime import date, timedelta
-from io import BytesIO
-from typing import cast
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 from app.regions import Region
 from app.schedules import QUEUES, RegionSchedule
-from app.scrapers import ParseError, make_schedule, parse_json
+from app.scrapers import ParseError, make_schedule, open_image, parse_json, rgb_at
 from app.scrapers.volynoblenergo.constants import (
     COLOR_TOLERANCE,
     COLUMN_STEP,
@@ -40,18 +38,8 @@ def color_distance(pixel: tuple[int, ...], color: tuple[int, int, int]) -> int:
     )
 
 
-def open_image(png: bytes) -> Image.Image:
-    try:
-        image = Image.open(BytesIO(png)).convert("RGB")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
-        raise ParseError(f"unreadable graph image: {error}") from error
-    if image.size != IMAGE_SIZE:
-        raise ParseError(f"graph image is {image.size}, expected {IMAGE_SIZE}")
-    return image
-
-
 def cell_slot(image: Image.Image, x: int, y: int) -> str:
-    pixel = cast("tuple[int, ...]", image.getpixel((x, y)))
+    pixel = rgb_at(image, x, y)
     if color_distance(pixel, DARK) <= COLOR_TOLERANCE:
         return "2"
     if color_distance(pixel, LIGHT) <= COLOR_TOLERANCE:
@@ -63,7 +51,7 @@ def read_image(png: bytes) -> dict[str, str]:
     """Черга -> 48 слотів із зображення графіка; інший розмір чи колір клітинки, що не
     є ні світлим, ні темним, — це зміна макета, а не привід вгадувати.
     """
-    image = open_image(png)
+    image = open_image(png, IMAGE_SIZE)
     return {
         queue: "".join(
             cell_slot(
