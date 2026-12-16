@@ -18,6 +18,7 @@ from app.scrapers import (
     Sink,
     scrape_all,
 )
+from app.scrapers.dtek import DtekService
 from app.utils.dates import next_cycle_delay, now, today_and_tomorrow
 
 # __name__ дорівнює "__main__", коли запуск іде через `python -m app.worker`.
@@ -108,7 +109,9 @@ def log_cycle(
 
 
 def build_providers(http: ScrapeClient) -> list[Provider]:
-    return []
+    return [
+        DtekService(http),
+    ]
 
 
 async def main() -> None:
