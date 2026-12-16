@@ -5,6 +5,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 from datetime import datetime
+from functools import partial
 
 from app.core import settings, setup_logging
 from app.database import engine
@@ -31,6 +32,7 @@ from app.scrapers.mykolaivoblenergo import MykolaivService
 from app.scrapers.oeoutagedata import MIRRORS, MirrorService
 from app.scrapers.poltavaoblenergo import PoltavaService
 from app.scrapers.rivneoblenergo import RivneService
+from app.scrapers.ternopiloblenerho import warn_if_published
 from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
 from app.scrapers.yasno import YasnoService
 from app.utils.dates import next_cycle_delay, now, today_and_tomorrow
@@ -150,7 +152,7 @@ async def main() -> None:
                 run(
                     build_providers(http),
                     DatabaseSink(),
-                    (),
+                    (partial(warn_if_published, http),),
                 )
             )
             for signum in (signal.SIGINT, signal.SIGTERM):
