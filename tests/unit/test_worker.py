@@ -1,5 +1,6 @@
 import asyncio
 import signal
+from collections import defaultdict
 from types import TracebackType
 from typing import NoReturn
 
@@ -7,9 +8,60 @@ import pytest
 
 from app.core import settings
 from app.regions import Region
-from app.scrapers import ParseError
-from app.worker import main, run
+from app.scrapers import UNSCRAPED, ParseError
+from app.scrapers.oeoutagedata.constants import FILES
+from app.sources import SOURCE_PRIORITY
+from app.worker import build_providers, main, run
+from tests.support.http import FakeHttp
 from tests.unit.scrapers.runner.fakes import FakeProvider, FakeSink
+
+
+def sources_by_region() -> dict[Region, list[str]]:
+    found: dict[Region, list[str]] = defaultdict(list)
+    for provider in build_providers(FakeHttp()):
+        for region in provider.regions:
+            found[region].append(provider.source)
+    return found
+
+
+class TestBuildProviders:
+    def test_every_provider_has_its_own_source(self) -> None:
+        sources = [provider.source for provider in build_providers(FakeHttp())]
+
+        assert len(sources) == len(set(sources))
+
+    def test_every_region_with_a_provider_is_a_known_region(self) -> None:
+        covered = {r for p in build_providers(FakeHttp()) for r in p.regions}
+
+        assert covered <= set(Region)
+
+    def test_the_regions_without_a_source_are_exactly_the_unscraped_ones(self) -> None:
+        covered = {r for p in build_providers(FakeHttp()) for r in p.regions}
+
+        assert set(Region) - covered == UNSCRAPED
+
+    def test_only_kyiv_and_dnipro_have_several_sources_and_all_are_ranked(
+        self,
+    ) -> None:
+        shared = {
+            region: found
+            for region, found in sources_by_region().items()
+            if len(found) > 1
+        }
+
+        assert set(shared) == {Region.KYIV, Region.DNIPROPETROVSK}
+        assert all(set(found) <= set(SOURCE_PRIORITY) for found in shared.values())
+
+    def test_the_mirror_never_covers_a_region_with_a_direct_provider(self) -> None:
+        by_region = sources_by_region()
+
+        overlaps = [
+            region
+            for region in FILES
+            if any(source != "oeoutagedata" for source in by_region[region])
+        ]
+
+        assert overlaps == []
 
 
 class TestRun:
