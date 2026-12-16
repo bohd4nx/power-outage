@@ -145,13 +145,13 @@ class TestChernihiv:
             + "12"
         )
 
-    def test_the_mirror_stamp_in_utc_is_used_as_is(self) -> None:
+    def test_a_kyiv_time_labelled_as_utc_is_read_as_kyiv_time(self) -> None:
         schedule = parse_file(
             load_fixture("oeoutagedata_chernihiv.json"), Region.CHERNIHIV, TODAY
         )
 
         assert schedule is not None
-        assert schedule.updated_at.isoformat() == "2026-11-16T12:19:54.282844+00:00"
+        assert schedule.updated_at.isoformat() == "2026-11-16T12:19:54.282844+02:00"
 
 
 class TestService:
