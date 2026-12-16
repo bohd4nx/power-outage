@@ -1,5 +1,7 @@
 # Ukraine Power Outage API
 
+[![CI](https://github.com/bohd4nx/power-outage/actions/workflows/ci.yml/badge.svg)](https://github.com/bohd4nx/power-outage/actions/workflows/ci.yml)
+
 Публічний API графіків погодинних відключень електроенергії для областей України в єдиному форматі.
 
 **Документація:** [api.outage.in.ua/docs](https://api.outage.in.ua/docs) · **OpenAPI:** [openapi.json](https://api.outage.in.ua/openapi.json)
