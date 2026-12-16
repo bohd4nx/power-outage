@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from app.regions import Region
 from app.schedules import SLOTS_PER_DAY, RegionSchedule
+from app.scrapers import CycleResult
 from tests.support.constants import DAY, MOMENT
 
 ON = "1"
@@ -39,3 +40,8 @@ def make_schedule(
             when: dict(found) for when, found in (days or {day or DAY: queues}).items()
         },
     )
+
+
+def cycle_counts(result: CycleResult) -> tuple[int, int, int, int]:
+    """Лічильники циклу: збережено, без змін, порожньо, невдало."""
+    return result.stored, result.unchanged, result.empty, result.failed

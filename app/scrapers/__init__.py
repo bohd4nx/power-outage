@@ -36,6 +36,13 @@ from app.scrapers.posts import (
     remainder_slot,
     schedule_from_posts,
 )
+from app.scrapers.runner import (
+    CycleResult,
+    DatabaseSink,
+    Provider,
+    Sink,
+    scrape_all,
+)
 from app.scrapers.schemas import AliasedModel, ScrapeResult
 
 __all__ = [
@@ -47,14 +54,18 @@ __all__ = [
     "UNSCRAPED",
     "UPDATE_PATTERN",
     "AliasedModel",
+    "CycleResult",
+    "DatabaseSink",
     "DayPost",
     "HttpProvider",
     "ParseError",
     "PostSite",
     "PostsService",
+    "Provider",
     "ScrapeClient",
     "ScrapeError",
     "ScrapeResult",
+    "Sink",
     "SourceBlockedError",
     "SourceUnavailableError",
     "current_posts",
@@ -70,6 +81,7 @@ __all__ = [
     "ranges_to_slots",
     "remainder_slot",
     "schedule_from_posts",
+    "scrape_all",
     "stamp_from_time",
     "with_quiet_queues",
 ]

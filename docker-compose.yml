@@ -44,5 +44,19 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  worker:
+    container_name: outage-worker
+    image: outage:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: python -m app.worker
+    init: true
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   postgres_data:
