@@ -10,7 +10,7 @@ from app.core import settings
 from app.regions import Region
 from app.scrapers import UNSCRAPED, ParseError
 from app.scrapers.oeoutagedata.constants import FILES
-from app.sources import SOURCE_PRIORITY
+from app.sources import SOURCE_PRIORITY, source_rank
 from app.worker import build_providers, main, run
 from tests.support.http import FakeHttp
 from tests.unit.scrapers.runner.fakes import FakeProvider, FakeSink
@@ -40,7 +40,7 @@ class TestBuildProviders:
 
         assert set(Region) - covered == UNSCRAPED
 
-    def test_only_kyiv_and_dnipro_have_several_sources_and_all_are_ranked(
+    def test_only_known_regions_have_several_sources_and_all_are_ranked(
         self,
     ) -> None:
         shared = {
@@ -49,10 +49,10 @@ class TestBuildProviders:
             if len(found) > 1
         }
 
-        assert set(shared) == {Region.KYIV, Region.DNIPROPETROVSK}
+        assert set(shared) == {Region.KYIV, Region.DNIPROPETROVSK, Region.KHARKIV}
         assert all(set(found) <= set(SOURCE_PRIORITY) for found in shared.values())
 
-    def test_the_mirror_never_covers_a_region_with_a_direct_provider(self) -> None:
+    def test_the_mirror_backs_up_only_kharkiv_among_direct_providers(self) -> None:
         by_region = sources_by_region()
 
         overlaps = [
@@ -61,7 +61,8 @@ class TestBuildProviders:
             if any(source != "oeoutagedata" for source in by_region[region])
         ]
 
-        assert overlaps == []
+        assert overlaps == [Region.KHARKIV]
+        assert source_rank("kharkivoblenergo") < source_rank("oeoutagedata")
 
 
 class TestRun:

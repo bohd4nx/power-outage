@@ -6,9 +6,11 @@ SOURCE = "oeoutagedata"
 # операторів, чиїх сайтів ми не можемо прочитати. Говорить у форматі ДТЕК.
 BASE_URL = "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data"
 
-# Лише області без прямого провайдера; для Тернополя див. `MIRRORS`.
+# Області без прямого провайдера та Харківщина: тут дзеркало лише запасне, поки сайт
+# оператора лежить (порядок задає `SOURCE_PRIORITY`). Для Тернополя див. `MIRRORS`.
 FILES: dict[Region, str] = {
     Region.CHERNIHIV: "Chernihivoblenergo.json",
+    Region.KHARKIV: "Kharkivoblenerho.json",
     Region.ZAKARPATTIA: "Zakarpattiaoblenerho.json",
 }
 
