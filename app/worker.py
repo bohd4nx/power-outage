@@ -30,6 +30,7 @@ from app.scrapers.lvivoblenergo import LvivService
 from app.scrapers.mykolaivoblenergo import MykolaivService
 from app.scrapers.oeoutagedata import MIRRORS, MirrorService
 from app.scrapers.poltavaoblenergo import PoltavaService
+from app.scrapers.rivneoblenergo import RivneService
 from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
 from app.scrapers.yasno import YasnoService
 from app.utils.dates import next_cycle_delay, now, today_and_tomorrow
@@ -133,6 +134,7 @@ def build_providers(http: ScrapeClient) -> list[Provider]:
         LvivService(http),
         MykolaivService(http),
         PoltavaService(http),
+        RivneService(http),
         *(YasnoService(http, source) for source in YASNO_OPERATORS),
         *(MirrorService(http, source) for source in MIRRORS),
     ]
