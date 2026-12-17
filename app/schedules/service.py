@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,15 +52,19 @@ async def ingest(
     schedule: RegionSchedule,
     *,
     dated: bool = True,
+    partial: bool = False,
 ) -> bool:
     """Додає знімок, якщо графік змінився; повертає, чи додано. Коміт за викликачем.
 
     `dated=False`: джерело не називає доби, тож графік, що слово в слово повторює
-    попередній знімок, лишається вчорашнім і не записується.
+    попередній знімок, лишається вчорашнім і не записується. `partial=True`: джерело
+    показує одну добу за раз, тож сусідня доба попереднього знімка лишається.
     """
+    await lock_source_region(session, source, schedule.region)
+    if partial:
+        schedule = await with_previous_days(session, source, schedule)
     fingerprint = schedule.fingerprint()
     days = schedule.model_dump(mode="json")["days"]
-    await lock_source_region(session, source, schedule.region)
     if await get_latest_content_hash(session, source, schedule.region) == fingerprint:
         return False
     if not dated and await repeats_latest_days(session, source, schedule.region, days):
@@ -76,6 +80,26 @@ async def ingest(
         last_day=max(schedule.days),
     )
     return True
+
+
+async def with_previous_days(
+    session: AsyncSession, source: str, schedule: RegionSchedule
+) -> RegionSchedule:
+    """Додає з попереднього знімка доби, яких у новому немає, не старші за добу перед
+    першою новою.
+    """
+    latest = await get_latest_days(session, source, schedule.region)
+    if latest is None:
+        return schedule
+    oldest = min(schedule.days) - timedelta(days=1)
+    kept = {
+        day: queues
+        for key, queues in latest.items()
+        if (day := date.fromisoformat(key)) >= oldest
+    }
+    return schedule.model_copy(
+        update={"days": dict(sorted((kept | schedule.days).items()))}
+    )
 
 
 async def repeats_latest_days(

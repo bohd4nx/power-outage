@@ -1,3 +1,5 @@
+from pathlib import Path
+
 # Сайти часто відповідають перехідним 403/429/5xx на сплеск запитів чи клієнта, схожого
 # на бота.
 RETRY_STATUSES = frozenset({403, 408, 429, 500, 502, 503, 504})
@@ -15,3 +17,7 @@ ATTEMPTS = 4
 REQUEST_BUDGET = 50
 BACKOFF_BASE = 1.0
 BACKOFF_MAX = 30.0
+
+# Проміжні сертифікати, яких не віддають самі сервери (chernihivoblenergo.com.ua); їхні
+# корені вже є в certifi.
+INTERMEDIATES = (Path(__file__).with_name("sectigo_dv_r36.pem"),)

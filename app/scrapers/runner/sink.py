@@ -25,7 +25,13 @@ class DatabaseSink:
             changed = (
                 None
                 if result.schedule is None
-                else await ingest(session, source, result.schedule, dated=result.dated)
+                else await ingest(
+                    session,
+                    source,
+                    result.schedule,
+                    dated=result.dated,
+                    partial=result.partial,
+                )
             )
             moment = self.clock()
             await report_check(session, source, region, moment)
