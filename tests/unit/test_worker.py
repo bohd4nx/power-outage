@@ -1,6 +1,9 @@
 import asyncio
+import runpy
 import signal
+import sys
 from collections import defaultdict
+from collections.abc import Coroutine
 from types import TracebackType
 from typing import NoReturn
 
@@ -9,7 +12,6 @@ import pytest
 from app.core import settings
 from app.regions import Region
 from app.scrapers import UNSCRAPED, ParseError
-from app.scrapers.oeoutagedata.constants import FILES
 from app.sources import SOURCE_PRIORITY
 from app.worker import build_providers, main, run
 from tests.support.http import FakeHttp
@@ -40,7 +42,7 @@ class TestBuildProviders:
 
         assert set(Region) - covered == UNSCRAPED
 
-    def test_only_kyiv_and_dnipro_have_several_sources_and_all_are_ranked(
+    def test_only_known_regions_have_several_sources_and_all_are_ranked(
         self,
     ) -> None:
         shared = {
@@ -51,17 +53,6 @@ class TestBuildProviders:
 
         assert set(shared) == {Region.KYIV, Region.DNIPROPETROVSK}
         assert all(set(found) <= set(SOURCE_PRIORITY) for found in shared.values())
-
-    def test_the_mirror_never_covers_a_region_with_a_direct_provider(self) -> None:
-        by_region = sources_by_region()
-
-        overlaps = [
-            region
-            for region in FILES
-            if any(source != "oeoutagedata" for source in by_region[region])
-        ]
-
-        assert overlaps == []
 
 
 class TestRun:
@@ -90,24 +81,6 @@ class TestRun:
         ]
         assert len(self.waits) == 1
         assert 0 <= self.waits[0] <= settings.SCRAPE_INTERVAL_SECONDS
-
-    async def test_probes_run_after_each_cycle_and_a_failing_one_does_not_stop_it(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        calls: list[str] = []
-
-        async def failing() -> None:
-            calls.append("failing")
-            raise RuntimeError("bug")
-
-        async def fine() -> None:
-            calls.append("fine")
-
-        with pytest.raises(asyncio.CancelledError):
-            await run([FakeProvider({Region.KYIV: None})], FakeSink(), (failing, fine))
-
-        assert calls == ["failing", "fine"]
-        assert "source probe failed" in caplog.messages
 
     async def test_old_snapshots_are_pruned_after_each_cycle(self) -> None:
         sink = FakeSink()
@@ -244,7 +217,7 @@ class TestMain:
     ) -> None:
         running = asyncio.Event()
 
-        async def forever(providers: object, sink: object, probes: object) -> None:
+        async def forever(providers: object, sink: object) -> None:
             running.set()
             await asyncio.Event().wait()
 
@@ -266,7 +239,7 @@ class TestMain:
         engine: FakeEngine,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        async def finished(providers: object, sink: object, probes: object) -> None:
+        async def finished(providers: object, sink: object) -> None:
             return None
 
         monkeypatch.setattr("app.worker.run", finished)
@@ -280,7 +253,7 @@ class TestMain:
     async def test_a_crashing_worker_still_releases_the_engine(
         self, monkeypatch: pytest.MonkeyPatch, engine: FakeEngine
     ) -> None:
-        async def crashing(providers: object, sink: object, probes: object) -> None:
+        async def crashing(providers: object, sink: object) -> None:
             raise RuntimeError("bug")
 
         monkeypatch.setattr("app.worker.run", crashing)
@@ -289,3 +262,22 @@ class TestMain:
             await asyncio.wait_for(main(), timeout=1)
 
         assert engine.disposed == 1
+
+
+class TestEntryPoint:
+    def test_running_the_module_starts_the_worker(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        started: list[Coroutine[object, object, None]] = []
+
+        def fake_run(coroutine: Coroutine[object, object, None]) -> None:
+            started.append(coroutine)
+            coroutine.close()
+
+        monkeypatch.setattr(asyncio, "run", fake_run)
+        # `runpy` ставить модуль наново, а не бере вже імпортований.
+        monkeypatch.delitem(sys.modules, "app.worker")
+
+        runpy.run_module("app.worker", run_name="__main__")
+
+        assert len(started) == 1

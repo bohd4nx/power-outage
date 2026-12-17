@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.database.schedules import ScheduleSnapshot
+from app.database.schedules import ScheduleSnapshot, get_latest_days
 from app.regions import Region
 from app.schedules import ingest, prune_history
 from app.schedules.constants import SNAPSHOTS_KEPT
@@ -203,3 +203,20 @@ async def test_a_dated_schedule_repeating_the_previous_day_is_still_stored(
     stored = await ingest(session, "dtek", make_schedule(day=DAY))
 
     assert stored is True
+
+
+async def test_a_partial_source_keeps_the_neighbouring_day(
+    session: AsyncSession,
+) -> None:
+    today = make_schedule()
+    (day,) = today.days
+    next_day = today.model_copy(
+        update={"days": {day + timedelta(days=1): today.days[day]}}
+    )
+    await ingest(session, "chernihivoblenergo", today, partial=True)
+
+    await ingest(session, "chernihivoblenergo", next_day, partial=True)
+
+    latest = await get_latest_days(session, "chernihivoblenergo", today.region)
+    assert latest is not None
+    assert list(latest) == [day.isoformat(), (day + timedelta(days=1)).isoformat()]

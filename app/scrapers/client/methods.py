@@ -1,13 +1,31 @@
 import random
+from functools import cache
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
+import certifi
 from curl_cffi.requests import Response
 
-from app.scrapers.client.constants import BACKOFF_BASE, BACKOFF_MAX, BLOCKED_STATUSES
+from app.scrapers.client.constants import (
+    BACKOFF_BASE,
+    BACKOFF_MAX,
+    BLOCKED_STATUSES,
+    INTERMEDIATES,
+)
 from app.scrapers.exceptions import (
     ScrapeError,
     SourceBlockedError,
     SourceUnavailableError,
 )
+
+
+@cache
+def ca_bundle() -> str:
+    """Файл із коренями certifi та `INTERMEDIATES`, один на процес."""
+    parts = [Path(certifi.where()), *INTERMEDIATES]
+    with NamedTemporaryFile("wb", suffix=".pem", delete=False) as bundle:
+        bundle.write(b"\n".join(part.read_bytes() for part in parts))
+    return bundle.name
 
 
 def looks_like_json(text: str) -> bool:

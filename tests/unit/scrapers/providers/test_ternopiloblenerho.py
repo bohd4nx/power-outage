@@ -1,63 +1,112 @@
-import logging
+import base64
+from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.scrapers.ternopiloblenerho import warn_if_published
-from app.scrapers.ternopiloblenerho.constants import API_URL, HEADERS
+from app.regions import Region
+from app.schedules import QUEUES, UNKNOWN_DAY
+from app.scrapers import ParseError
+from app.scrapers.ternopiloblenerho import TernopilService
+from app.scrapers.ternopiloblenerho.constants import ADDRESSES, KEY_HEADER
+from app.scrapers.ternopiloblenerho.methods import (
+    build_schedule,
+    parse_graphs,
+    query_url,
+)
+from app.utils.dates import TIMEZONE
+from tests.support.fixtures import load_fixture
 from tests.support.http import FakeHttp
 
-EMPTY = '{"hydra:member": [{"value": ""}]}'
-PUBLISHED = '{"hydra:member": [{"value": "/media/2026/12/a_GPV.png"}]}'
+CURRENT = datetime(2026, 12, 16, 23, 0, tzinfo=TIMEZONE)
+TODAY = CURRENT.date()
+TOMORROW = date(2026, 12, 17)
+EMPTY = '{"hydra:member": []}'
 
 
-def url(key: str) -> str:
-    return f"{API_URL}?option_key={key}"
+def answer() -> str:
+    """Відповідь адреси черги 3.2."""
+    return load_fixture("ternopiloblenerho_queue.json")
 
 
-class TestWarnIfPublished:
-    async def test_empty_options_stay_quiet(
+def pages(body: str) -> dict[str, str]:
+    """Черга 3.2 відповідає `body`, решта адрес мовчить."""
+    found = {
+        query_url(queue, address, TODAY): EMPTY for queue, address in ADDRESSES.items()
+    }
+    found[query_url("3.2", ADDRESSES["3.2"], TODAY)] = body
+    return found
+
+
+class TestBuildSchedule:
+    def test_every_queue_without_an_answer_stays_unknown(self) -> None:
+        schedule = build_schedule(parse_graphs(answer()), Region.TERNOPIL, TODAY)
+
+        assert schedule is not None
+        assert list(schedule.days) == [TODAY, TOMORROW]
+        assert set(schedule.days[TODAY]) == set(QUEUES)
+        assert schedule.days[TODAY]["1.1"] == UNKNOWN_DAY
+        assert schedule.days[TODAY]["3.2"] != UNKNOWN_DAY
+
+    def test_the_creation_time_is_kyiv_time(self) -> None:
+        schedule = build_schedule(parse_graphs(answer()), Region.TERNOPIL, TODAY)
+
+        assert schedule is not None
+        assert schedule.updated_at.isoformat() == "2026-12-16T21:53:30+02:00"
+
+    def test_a_possible_outage_is_unknown(self) -> None:
+        body = answer().replace('"00:00": "0"', '"00:00": "10"')
+
+        schedule = build_schedule(parse_graphs(body), Region.TERNOPIL, TODAY)
+
+        assert schedule is not None
+        assert schedule.days[TODAY]["3.2"][0] == "0"
+
+    def test_an_unknown_state_is_a_parse_error(self) -> None:
+        body = answer().replace('"00:00": "0"', '"00:00": "7"')
+
+        with pytest.raises(ParseError, match="unknown time or state"):
+            build_schedule(parse_graphs(body), Region.TERNOPIL, TODAY)
+
+    def test_old_days_are_not_served(self) -> None:
+        later = TODAY + timedelta(days=5)
+
+        assert build_schedule(parse_graphs(answer()), Region.TERNOPIL, later) is None
+
+
+class TestParseGraphs:
+    def test_a_day_that_is_not_text_is_a_parse_error(self) -> None:
+        body = answer().replace('"dateGraph": "2026-12-17T00:00:00Z"', '"dateGraph": 5')
+
+        with pytest.raises(ParseError):
+            parse_graphs(body)
+
+
+class TestService:
+    async def test_asks_every_queue_with_the_key_of_its_address(self) -> None:
+        http = FakeHttp(pages(answer()))
+
+        result = await TernopilService(http, lambda: CURRENT).scrape(Region.TERNOPIL)
+
+        assert result.schedule is not None
+        assert len(http.urls) == len(ADDRESSES) == len(QUEUES)
+        sent = http.headers[query_url("3.2", ADDRESSES["3.2"], TODAY)]
+        assert sent is not None
+        assert base64.b64decode(sent[KEY_HEADER]).decode() == ADDRESSES["3.2"]
+
+    async def test_an_address_moved_to_another_queue_is_reported(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        http = FakeHttp(
-            {url("pw_gpv_image_today"): EMPTY, url("pw_gpv_image_tomorrow"): EMPTY}
+        moved = answer().replace('"3.2": {', '"4.1": {')
+
+        await TernopilService(FakeHttp(pages(moved)), lambda: CURRENT).scrape(
+            Region.TERNOPIL
         )
 
-        with caplog.at_level(logging.INFO):
-            await warn_if_published(http)
+        assert "no longer answers for queue 3.2" in caplog.text
 
-        assert caplog.records == []
-        assert http.headers[url("pw_gpv_image_today")] == HEADERS
+    async def test_nothing_published_is_a_check_without_a_schedule(self) -> None:
+        http = FakeHttp(pages(EMPTY))
 
-    async def test_a_published_image_is_a_warning_naming_the_key(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        http = FakeHttp(
-            {
-                url("pw_gpv_image_today"): PUBLISHED,
-                url("pw_gpv_image_tomorrow"): EMPTY,
-            }
-        )
+        result = await TernopilService(http, lambda: CURRENT).scrape(Region.TERNOPIL)
 
-        await warn_if_published(http)
-
-        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert len(warnings) == 1
-        assert warnings[0].getMessage() == (
-            "ternopiloblenerho/pw_gpv_image_today: option is no longer empty, save "
-            "the file as a sample and write the parser"
-        )
-
-    async def test_a_broken_answer_is_logged_and_does_not_stop_the_check(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        http = FakeHttp(
-            {url("pw_gpv_image_today"): "{}", url("pw_gpv_image_tomorrow"): EMPTY}
-        )
-
-        with caplog.at_level(logging.INFO):
-            await warn_if_published(http)
-
-        assert [r.levelno for r in caplog.records] == [logging.WARNING]
-        assert caplog.messages[0].startswith(
-            "ternopiloblenerho/pw_gpv_image_today: check failed: ParseError: "
-        )
+        assert result.schedule is None

@@ -6,7 +6,6 @@ from types import TracebackType
 from typing import Any, Literal, Self
 from urllib.parse import urlsplit
 
-import certifi
 from curl_cffi import CurlOpt
 from curl_cffi.requests import AsyncSession, Response
 from curl_cffi.requests.exceptions import RequestException
@@ -20,6 +19,7 @@ from app.scrapers.client.constants import (
 )
 from app.scrapers.client.methods import (
     backoff_delay,
+    ca_bundle,
     looks_like_json,
     retry_after_seconds,
     status_failure,
@@ -41,11 +41,12 @@ class ScrapeClient:
     ) -> None:
         self.sleep = sleep
         # Вбудований набір CA в curl_cffi не знає коренів Sectigo R46 та Certum:
-        # Рівне й Запоріжжя без certifi падають на перевірці сертифіката.
+        # Рівне й Запоріжжя без certifi падають на перевірці сертифіката, Чернігів — без
+        # проміжного сертифіката, якого його сервер не віддає.
         self.session: AsyncSession[Response] = AsyncSession(
             impersonate="chrome",
             timeout=TIMEOUT,
-            curl_options={CurlOpt.CAINFO: certifi.where()},
+            curl_options={CurlOpt.CAINFO: ca_bundle()},
         )
         self.hosts: defaultdict[str, asyncio.Semaphore] = defaultdict(
             lambda: asyncio.Semaphore(PER_HOST_REQUESTS)
