@@ -30,7 +30,7 @@ class SumyService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         pages = await asyncio.gather(
-            *(self.http.get_page(url, NEWS_MARKER) for url in NEWS_URLS)
+            *(self.client.get_page(url, NEWS_MARKER) for url in NEWS_URLS)
         )
         posts = latest_posts(
             (post for page in pages for post in parse_news(page)), self.clock().date()
@@ -48,11 +48,12 @@ class SumyService(HttpProvider):
     async def schedule(
         self, region: Region, tables: dict[date, tuple[Post, str]]
     ) -> RegionSchedule | None:
+        """Завантажує картинки й читає таблиці; без картинок графіка немає."""
         if not tables:
             return None
         pngs = await asyncio.gather(
             *(
-                self.http.get_bytes(f"{BASE_URL}{path}", signature=PNG_SIGNATURE)
+                self.client.get_bytes(f"{BASE_URL}{path}", signature=PNG_SIGNATURE)
                 for _, path in tables.values()
             )
         )

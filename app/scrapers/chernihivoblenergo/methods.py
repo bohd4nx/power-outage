@@ -94,6 +94,7 @@ def glyphs(line: Image.Image, level: int = INK_LEVEL) -> list[Image.Image]:
 
 
 def read_day(image: Image.Image) -> date:
+    """Читає дату із заголовка картинки; без восьми цифр кидає `ParseError`."""
     line = image.crop(DATE_BOX).getchannel("R")
     tall = []
     for glyph in glyphs(line, DATE_INK_LEVEL):
@@ -153,6 +154,7 @@ def card_text(
 
 
 def read_card(text: Image.Image) -> str:
+    """Читає відключення з картки черги; порожня картка — невідомий день."""
     outages: list[tuple[str, str]] = []
     for start, end in inked_spans(ink_mask(text, INK_LEVEL), 1):
         line = text.crop((0, start, text.width, end))

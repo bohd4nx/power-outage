@@ -19,7 +19,7 @@ class KharkivService(HttpProvider):
 
     async def read_posts(self, items: list[NewsItem]) -> list[tuple[NewsItem, str]]:
         pages = await asyncio.gather(
-            *(self.http.get_page(item.url, POST_MARKER) for item in items)
+            *(self.client.get_page(item.url, POST_MARKER) for item in items)
         )
         return [
             (item, post_body(page)) for item, page in zip(items, pages, strict=True)
@@ -28,7 +28,7 @@ class KharkivService(HttpProvider):
     async def scrape(self, region: Region) -> ScrapeResult:
         current = self.clock()
         pages = await asyncio.gather(
-            *(self.http.get_page(url, NEWS_MARKER) for url in news_urls())
+            *(self.client.get_page(url, NEWS_MARKER) for url in news_urls())
         )
         news = list(
             {item.url: item for page in pages for item in parse_news(page)}.values()

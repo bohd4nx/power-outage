@@ -9,5 +9,5 @@ class ZaporizhzhiaService(HttpProvider):
     regions = (Region.ZAPORIZHZHIA,)
 
     async def scrape(self, region: Region) -> ScrapeResult:
-        page = await self.http.get_page(URL, PAGE_MARKER)
+        page = await self.client.get_page(URL, PAGE_MARKER)
         return build_result(page, region, self.clock())

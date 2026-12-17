@@ -20,10 +20,10 @@ class CherkasyService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         current = self.clock()
-        listing = await self.http.get_json(LIST_URL)
+        listing = await self.client.get_json(LIST_URL)
         texts = await asyncio.gather(
             *(
-                self.http.get_json(f"{API_URL}/{slug}?{POST_QUERY}")
+                self.client.get_json(f"{API_URL}/{slug}?{POST_QUERY}")
                 for slug in find_slugs(listing, current)
             )
         )

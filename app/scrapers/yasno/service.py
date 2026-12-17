@@ -25,5 +25,5 @@ class YasnoService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         url = f"{BASE_URL}/{self.endpoints[region]}/planned-outages"
-        groups = parse_json(GROUPS_ADAPTER, await self.http.get_json(url), "Yasno")
+        groups = parse_json(GROUPS_ADAPTER, await self.client.get_json(url), "Yasno")
         return ScrapeResult(schedule=build_schedule(groups, region))

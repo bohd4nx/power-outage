@@ -9,7 +9,7 @@ class DtekService(HttpProvider):
     regions = tuple(URLS)
 
     async def scrape(self, region: Region) -> ScrapeResult:
-        html = await self.http.get_page(URLS[region], FACT_MARKER)
+        html = await self.client.get_page(URLS[region], FACT_MARKER)
         fact = extract_fact(html)
         return ScrapeResult(
             schedule=build_schedule(fact, region) if fact.data else None

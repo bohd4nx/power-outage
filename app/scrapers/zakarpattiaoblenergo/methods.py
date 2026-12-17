@@ -111,6 +111,7 @@ def difference(glyph: Image.Image, template: Image.Image) -> float:
 
 
 def header_templates(grey: Image.Image) -> Templates:
+    """Вирізає зразки цифр з годинних підписів самої картинки."""
     templates: Templates = {}
     left, top, right, bottom = HEADER_LABEL
     for hour in range(24):
@@ -138,6 +139,7 @@ def read_digit(glyph: Image.Image, templates: Templates) -> str:
 
 
 def read_day(image: Image.Image, set_at: datetime) -> date:
+    """Читає дату із заголовка; вона має бути не раніше завантаження."""
     grey = image.convert("L")
     templates = header_templates(grey)
     digits = "".join(

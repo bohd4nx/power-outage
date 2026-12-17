@@ -19,9 +19,9 @@ class MykolaivService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         queues, slots, schedules = await asyncio.gather(
-            self.http.get_json(QUEUES_URL),
-            self.http.get_json(SLOTS_URL),
-            self.http.get_json(
+            self.client.get_json(QUEUES_URL),
+            self.client.get_json(SLOTS_URL),
+            self.client.get_json(
                 SCHEDULES_URL,
                 attempt_timeout=SCHEDULES_TIMEOUT,
                 budget=SCHEDULES_BUDGET,

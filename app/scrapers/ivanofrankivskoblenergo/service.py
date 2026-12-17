@@ -16,6 +16,6 @@ class IvanoFrankivskService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         answers = await asyncio.gather(
-            *(self.http.get_json(QUEUE_URL.format(queue=queue)) for queue in QUEUES)
+            *(self.client.get_json(QUEUE_URL.format(queue=queue)) for queue in QUEUES)
         )
         return ScrapeResult(schedule=build_schedule(answers, region))

@@ -9,5 +9,5 @@ class RivneService(HttpProvider):
     regions = (Region.RIVNE,)
 
     async def scrape(self, region: Region) -> ScrapeResult:
-        page = await self.http.get_page(URL, TABLE_MARKER)
+        page = await self.client.get_page(URL, TABLE_MARKER)
         return ScrapeResult(schedule=build_schedule(page, region, self.clock()))

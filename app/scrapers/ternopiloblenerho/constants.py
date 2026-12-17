@@ -3,7 +3,7 @@ SOURCE = "ternopiloblenerho"
 API_URL = "https://api-poweron.toe.com.ua/api/a_gpv_g"
 # Без цього `Accept` API віддає простий масив без `hydra:member`, а на браузерний
 # відповідає 500.
-ACCEPT = "application/ld+json"
+HEADERS = {"Accept": "application/ld+json"}
 # Сайт оператора додає до запиту base64 тієї самої адреси; без нього відповідь порожня.
 KEY_HEADER = "X-debug-key"
 

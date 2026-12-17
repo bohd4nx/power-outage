@@ -9,5 +9,5 @@ class ZhytomyrService(HttpProvider):
     regions = (Region.ZHYTOMYR,)
 
     async def scrape(self, region: Region) -> ScrapeResult:
-        page = await self.http.get_page(URL, PAGE_MARKER)
+        page = await self.client.get_page(URL, PAGE_MARKER)
         return ScrapeResult(schedule=build_schedule(page, region))

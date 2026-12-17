@@ -86,6 +86,7 @@ def published_days(result: ScrapeResult) -> frozenset[date]:
 
 
 async def scrape_all(providers: Sequence[Provider], sink: Sink) -> CycleResult:
+    """Збирає всі регіони паралельно; збій одного не зупиняє решту."""
     semaphore = asyncio.Semaphore(MAX_CONCURRENCY)
     reports = await asyncio.gather(
         *(

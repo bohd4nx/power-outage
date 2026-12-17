@@ -176,6 +176,7 @@ async def get_regions(
 async def load_schedules(
     session: AsyncSession, current: Mapping[Region, Sequence[CurrentSnapshot]]
 ) -> dict[int, RegionSchedule]:
+    """Завантажує графіки одним запитом і віддає їх за id знімка."""
     ids = [
         snapshot.snapshot_id for snapshots in current.values() for snapshot in snapshots
     ]

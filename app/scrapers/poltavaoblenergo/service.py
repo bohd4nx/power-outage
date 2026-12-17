@@ -24,7 +24,7 @@ class PoltavaService(HttpProvider):
         seldate = json.dumps({"date_in": day.strftime(DATE_FORMAT)})
         # Порожня відповідь — доба без публікації, тож перевірки на WAF тут немає;
         # зміну розмітки видасть `parse_answer`.
-        answer = await self.http.post_text(
+        answer = await self.client.post_text(
             URL, {"seldate": seldate}, is_valid=lambda _: True
         )
         return parse_answer(answer, day, current)

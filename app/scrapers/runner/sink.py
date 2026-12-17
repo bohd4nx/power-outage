@@ -21,6 +21,7 @@ class DatabaseSink:
     async def store(
         self, source: str, region: Region, result: ScrapeResult
     ) -> bool | None:
+        """Зберігає візит в одній транзакції; `None`, якщо графіка не було."""
         async with session_factory() as session:
             changed = (
                 None

@@ -17,7 +17,7 @@ class ChernivtsiService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         page, next_page = await asyncio.gather(
-            self.http.get_page(URL, GRID_MARKER),
-            self.http.get_page(NEXT_URL, GRID_MARKER),
+            self.client.get_page(URL, GRID_MARKER),
+            self.client.get_page(NEXT_URL, GRID_MARKER),
         )
         return ScrapeResult(schedule=build_schedule(page, region, next_page))
