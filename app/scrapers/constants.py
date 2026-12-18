@@ -21,15 +21,14 @@ TIME_DATE_FORMAT = "%H:%M %d.%m.%Y"
 JSON_HEADERS = {"Accept": "application/json"}
 
 # Області, які ми не читаємо: для Донеччини, Луганщини, Херсонщини та Криму джерел
-# немає й не буде, Суми й Вінниця віддають черги лише за адресою або за захистом від
-# автоматичного читання (див. `TODO.md`).
+# немає й не буде, Вінниця віддає черги лише за адресою за захистом від автоматичного
+# читання (див. `TODO.md`).
 UNSCRAPED = frozenset(
     {
         Region.CRIMEA,
         Region.DONETSK,
         Region.KHERSON,
         Region.LUHANSK,
-        Region.SUMY,
         Region.VINNYTSIA,
     }
 )

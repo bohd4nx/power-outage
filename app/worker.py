@@ -2,10 +2,9 @@ import asyncio
 import logging
 import signal
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from contextlib import suppress
 from datetime import datetime
-from functools import partial
 
 from app.core import settings, setup_logging
 from app.database import engine
@@ -21,6 +20,7 @@ from app.scrapers import (
     scrape_all,
 )
 from app.scrapers.cherkasyoblenergo import CherkasyService
+from app.scrapers.chernihivoblenergo import ChernihivService
 from app.scrapers.chernivtsioblenergo import ChernivtsiService
 from app.scrapers.dtek import DtekService
 from app.scrapers.ivanofrankivskoblenergo import IvanoFrankivskService
@@ -29,27 +29,20 @@ from app.scrapers.khmelnytskoblenergo import SITE as KHMELNYTSKYI
 from app.scrapers.kirovohradoblenergo import KirovohradService
 from app.scrapers.lvivoblenergo import LvivService
 from app.scrapers.mykolaivoblenergo import MykolaivService
-from app.scrapers.oeoutagedata import MIRRORS, MirrorService
 from app.scrapers.poltavaoblenergo import PoltavaService
 from app.scrapers.rivneoblenergo import RivneService
-from app.scrapers.ternopiloblenerho import warn_if_published
+from app.scrapers.sumyoblenergo import SumyService
+from app.scrapers.ternopiloblenerho import TernopilService
 from app.scrapers.volynoblenergo import VolynService
 from app.scrapers.yasno import OPERATORS as YASNO_OPERATORS
 from app.scrapers.yasno import YasnoService
+from app.scrapers.zakarpattiaoblenergo import ZakarpattiaService
 from app.scrapers.zaporizhzhiaoblenergo import ZaporizhzhiaService
 from app.scrapers.zhytomyroblenergo import ZhytomyrService
 from app.utils.dates import next_cycle_delay, now, today_and_tomorrow
 
 # __name__ дорівнює "__main__", коли запуск іде через `python -m app.worker`.
 logger = logging.getLogger("app.worker")
-
-
-async def run_probes(probes: Sequence[Callable[[], Awaitable[None]]]) -> None:
-    for probe in probes:
-        try:
-            await probe()
-        except Exception:
-            logger.exception("source probe failed")
 
 
 async def prune_snapshots(sink: Sink) -> None:
@@ -62,12 +55,8 @@ async def prune_snapshots(sink: Sink) -> None:
             logger.info("pruned %s old snapshots", removed)
 
 
-async def run(
-    providers: Sequence[Provider],
-    sink: Sink,
-    probes: Sequence[Callable[[], Awaitable[None]]] = (),
-) -> None:
-    """Збирає області до скасування; `probes` лише пишуть у лог."""
+async def run(providers: Sequence[Provider], sink: Sink) -> None:
+    """Збирає області до скасування."""
     regions = sorted(
         {region for provider in providers for region in provider.regions},
         key=str,
@@ -85,7 +74,6 @@ async def run(
         started = time.monotonic()
         result = await scrape_all(providers, sink)
         log_cycle(result, regions, started_at, time.monotonic() - started)
-        await run_probes(probes)
         await prune_snapshots(sink)
         await asyncio.sleep(
             next_cycle_delay(settings.SCRAPE_INTERVAL_SECONDS, started_at, now())
@@ -130,6 +118,7 @@ def log_cycle(
 def build_providers(http: ScrapeClient) -> list[Provider]:
     return [
         CherkasyService(http),
+        ChernihivService(http),
         ChernivtsiService(http),
         DtekService(http),
         IvanoFrankivskService(http),
@@ -140,11 +129,13 @@ def build_providers(http: ScrapeClient) -> list[Provider]:
         MykolaivService(http),
         PoltavaService(http),
         RivneService(http),
+        SumyService(http),
+        TernopilService(http),
         VolynService(http),
         *(YasnoService(http, source) for source in YASNO_OPERATORS),
+        ZakarpattiaService(http),
         ZaporizhzhiaService(http),
         ZhytomyrService(http),
-        *(MirrorService(http, source) for source in MIRRORS),
     ]
 
 
@@ -154,13 +145,7 @@ async def main() -> None:
     loop = asyncio.get_running_loop()
     try:
         async with ScrapeClient() as http:
-            worker = asyncio.create_task(
-                run(
-                    build_providers(http),
-                    DatabaseSink(),
-                    (partial(warn_if_published, http),),
-                )
-            )
+            worker = asyncio.create_task(run(build_providers(http), DatabaseSink()))
             for signum in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(signum, worker.cancel)
             with suppress(asyncio.CancelledError):

@@ -1,31 +1,43 @@
+import asyncio
 import logging
 
-from app.scrapers import ScrapeClient, ScrapeError, parse_json
-from app.scrapers.ternopiloblenerho.constants import API_URL, HEADERS, OPTION_KEYS
-from app.scrapers.ternopiloblenerho.schemas import OPTION_ADAPTER
+from app.regions import Region
+from app.scrapers import HttpProvider, ScrapeResult
+from app.scrapers.ternopiloblenerho.constants import ADDRESSES, SOURCE
+from app.scrapers.ternopiloblenerho.methods import (
+    build_schedule,
+    headers,
+    parse_graphs,
+    query_url,
+)
+from app.scrapers.ternopiloblenerho.schemas import Graph
 
 logger = logging.getLogger(__name__)
 
 
-async def warn_if_published(http: ScrapeClient) -> None:
-    """Пише WARNING, коли оператор нарешті завантажив картинку графіка: парсера для неї
-    немає, бо зразка ще не було (див. TODO.md). Збій перевірки ніколи не заважає циклу.
-    """
-    for key in OPTION_KEYS:
-        try:
-            body = await http.get_json(f"{API_URL}?option_key={key}", headers=HEADERS)
-            options = parse_json(OPTION_ADAPTER, body, "options")
-        except ScrapeError as exc:
-            logger.warning(
-                "ternopiloblenerho/%s: check failed: %s: %s",
-                key,
-                type(exc).__name__,
-                exc,
+class TernopilService(HttpProvider):
+    source = SOURCE
+    regions = (Region.TERNOPIL,)
+
+    async def scrape(self, region: Region) -> ScrapeResult:
+        answers = await asyncio.gather(
+            *(self.graphs(queue, address) for queue, address in ADDRESSES.items())
+        )
+        graphs = [graph for answer in answers for graph in answer]
+        return ScrapeResult(
+            schedule=build_schedule(graphs, region, self.clock().date())
+        )
+
+    async def graphs(self, queue: str, address: str) -> list[Graph]:
+        current = self.clock().date()
+        graphs = parse_graphs(
+            await self.http.get_json(
+                query_url(queue, address, current), headers=headers(address)
             )
-            continue
-        if any(option.value for option in options.members):
+        )
+        if any(queue not in graph.queues for graph in graphs):
+            # Будинок перевели в іншу чергу: потрібна нова адреса-представник.
             logger.warning(
-                "ternopiloblenerho/%s: option is no longer empty, save the file as a "
-                "sample and write the parser",
-                key,
+                "%s: address %s no longer answers for queue %s", SOURCE, address, queue
             )
+        return graphs
