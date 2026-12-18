@@ -67,7 +67,7 @@ class SourceSchedule(BaseModel):
 
     source: SourceName = Field(
         description="Провайдер, від якого походить графік, наприклад "
-        "`dtek`, `yasno`, `yasno-dnem`, `yasno-cek` або `oeoutagedata`."
+        "`dtek`, `yasno`, `yasno-dnem`, `yasno-cek` або `lvivoblenergo`."
     )
     updated_at: UpdatedAt
     days: DayQueues
