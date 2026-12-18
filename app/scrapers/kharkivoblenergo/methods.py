@@ -26,6 +26,7 @@ def news_urls() -> list[str]:
 
 
 def parse_news(html: str) -> list[NewsItem]:
+    """Відбирає новини про графіки за заголовком і прибирає дублі за посиланням."""
     items: dict[str, NewsItem] = {}
     for cell in LexborHTMLParser(html).css("td.views-field-field-datanews"):
         link = cell.css_first("a[href]")

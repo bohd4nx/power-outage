@@ -25,6 +25,7 @@ from app.utils.text import clean
 
 
 def read_queues(lines: list[str]) -> dict[str, str]:
+    """Читає рядки «черга + години»; незрозумілий рядок — `ParseError`."""
     queues: dict[str, str] = {}
     for line in lines:
         match = GROUP_PATTERN.fullmatch(line)

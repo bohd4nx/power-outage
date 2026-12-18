@@ -20,6 +20,7 @@ def day_slots(day: Day) -> str:
 
 
 def build_schedule(groups: dict[str, Group], region: Region) -> RegionSchedule | None:
+    """Збирає графік із днів зі статусом графіка; без таких днів повертає `None`."""
     days: dict[date, dict[str, str]] = {}
     for name, group in groups.items():
         for day in (group.today, group.tomorrow):

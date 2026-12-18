@@ -146,6 +146,7 @@ class ScrapeClient:
         accepts: Callable[[Response], bool],
         **options: Any,
     ) -> Response:
+        """Повторює запит із паузою, доки не вичерпаються спроби."""
         attempt = 0
         while True:
             attempt += 1
@@ -165,6 +166,7 @@ class ScrapeClient:
         accepts: Callable[[Response], bool],
         **options: Any,
     ) -> Response:
+        """Одна спроба: відповідь віддається, лише якщо її пропускає `accepts`."""
         try:
             # Місце вільне до відступу між спробами: той, хто чекає, нікого не блокує.
             async with self.hosts[urlsplit(url).netloc]:

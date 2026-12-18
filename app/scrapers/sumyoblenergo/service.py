@@ -48,6 +48,7 @@ class SumyService(HttpProvider):
     async def schedule(
         self, region: Region, tables: dict[date, tuple[Post, str]]
     ) -> RegionSchedule | None:
+        """Завантажує картинки й читає таблиці; без картинок графіка немає."""
         if not tables:
             return None
         pngs = await asyncio.gather(
