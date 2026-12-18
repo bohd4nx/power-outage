@@ -27,12 +27,12 @@ class PostsService(HttpProvider):
         urls = (site.index_url or site.url, *site.more_index_urls)
         index = "\n".join(
             await asyncio.gather(
-                *(self.http.get_page(url, site.index_marker) for url in urls)
+                *(self.client.get_page(url, site.index_marker) for url in urls)
             )
         )
         pages = await asyncio.gather(
             *(
-                self.http.get_page(site.url + path, site.post_marker)
+                self.client.get_page(site.url + path, site.post_marker)
                 for path in site.find(index, current)
             )
         )

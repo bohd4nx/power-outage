@@ -7,7 +7,6 @@ from app.regions import Region
 from app.schedules import QUEUES, UNKNOWN_DAY, RegionSchedule
 from app.scrapers import ParseError, make_schedule, parse_json
 from app.scrapers.ternopiloblenerho.constants import (
-    ACCEPT,
     API_URL,
     KEY_HEADER,
     STATES,
@@ -30,8 +29,8 @@ def query_url(queue: str, address: str, current: date) -> str:
     return f"{API_URL}?{query}"
 
 
-def headers(address: str) -> dict[str, str]:
-    return {"Accept": ACCEPT, KEY_HEADER: base64.b64encode(address.encode()).decode()}
+def key_header(address: str) -> dict[str, str]:
+    return {KEY_HEADER: base64.b64encode(address.encode()).decode()}
 
 
 def parse_graphs(text: str) -> list[Graph]:

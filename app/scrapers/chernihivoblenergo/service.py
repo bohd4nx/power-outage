@@ -16,7 +16,7 @@ class ChernihivService(HttpProvider):
 
     async def scrape(self, region: Region) -> ScrapeResult:
         day, queues = read_graph(
-            await self.http.get_bytes(IMAGE_URL, signature=JPEG_SIGNATURE)
+            await self.client.get_bytes(IMAGE_URL, signature=JPEG_SIGNATURE)
         )
         current = self.clock()
         if not current.date() <= day <= current.date() + timedelta(days=1):

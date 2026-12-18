@@ -1,4 +1,4 @@
-from app.scrapers.client import HttpProvider, ScrapeClient
+from app.scrapers.client import BaseClient, HttpProvider, ScrapeClient
 from app.scrapers.constants import (
     DATE_FORMAT,
     DATE_TIME_FORMAT,
@@ -62,6 +62,7 @@ __all__ = [
     "UNSCRAPED",
     "UPDATE_PATTERN",
     "AliasedModel",
+    "BaseClient",
     "CycleResult",
     "DatabaseSink",
     "DayPost",

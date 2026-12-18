@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 
 from app.regions import Region
 from app.schedules import RegionSchedule
-from app.scrapers import HttpProvider, ScrapeResult, make_schedule
+from app.scrapers import BaseClient, HttpProvider, ScrapeResult, make_schedule
 from app.scrapers.zakarpattiaoblenergo.constants import (
     API_URL,
     HEADERS,
@@ -14,17 +14,25 @@ from app.scrapers.zakarpattiaoblenergo.constants import (
 from app.scrapers.zakarpattiaoblenergo.methods import parse_options, read_image
 
 
-class ZakarpattiaService(HttpProvider):
+class ZakarpattiaClient(BaseClient):
+    headers = HEADERS
+
+    async def options(self) -> str:
+        return await self.get_json(OPTIONS_URL)
+
+    async def image(self, value: str) -> bytes:
+        return await self.get_bytes(f"{API_URL}{value}", signature=PNG_SIGNATURE)
+
+
+class ZakarpattiaService(HttpProvider[ZakarpattiaClient]):
+    client_class = ZakarpattiaClient
     source = SOURCE
     regions = (Region.ZAKARPATTIA,)
 
     async def scrape(self, region: Region) -> ScrapeResult:
-        options = parse_options(await self.http.get_json(OPTIONS_URL, headers=HEADERS))
+        options = parse_options(await self.client.options())
         pngs = await asyncio.gather(
-            *(
-                self.http.get_bytes(f"{API_URL}{option.value}", signature=PNG_SIGNATURE)
-                for option in options
-            )
+            *(self.client.image(option.value) for option in options)
         )
         current = self.clock().date()
         days: dict[date, tuple[datetime, dict[str, str]]] = {}
