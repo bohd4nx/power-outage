@@ -2,6 +2,8 @@
 name = "outage"
 version = "0.1.0"
 description = "Power outage schedules API for all regions of Ukraine."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.168.0",
