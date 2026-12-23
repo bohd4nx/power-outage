@@ -1,21 +1,15 @@
-# Byte-compiled / packaging
+# Python
 __pycache__/
 *.py[cod]
-*.egg-info/
-build/
-dist/
 
-# Virtual environments
+# Virtual environment
 .venv/
-venv/
 
 # Test, coverage, type-check and lint caches
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
-.coverage.*
-htmlcov/
 
 # Environment and secrets
 .env
@@ -25,16 +19,5 @@ htmlcov/
 # Server access notes
 SERVER.md
 
-# Local overrides and data
-docker-compose.override.yml
-*.db
-*.sqlite3
-*.log
-
-# IDE
-.vscode/
-.idea/
-
 # OS
 .DS_Store
-Thumbs.db
