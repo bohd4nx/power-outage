@@ -1,15 +1,28 @@
-x-build: &build
-  context: .
-  dockerfile: Dockerfile
+name: outage
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app: &app
+  image: outage:latest
+  build: .
+  env_file: .env
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
 
 services:
   db:
     container_name: outage-db
     image: postgres:17-alpine
     command: ["postgres", "-c", "timezone=Europe/Kyiv", "-c", "log_timezone=Europe/Kyiv"]
+    env_file: .env
     restart: unless-stopped
-    env_file:
-      - .env
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -21,42 +34,31 @@ services:
       retries: 5
 
   migrate:
+    <<: *app
     container_name: outage-migrate
-    image: outage:latest
-    build: *build
-    restart: "no"
-    env_file:
-      - .env
     command: alembic upgrade head
+    restart: "no"
     depends_on:
-      db:
-        condition: service_healthy
+      db: { condition: service_healthy }
 
   api:
+    <<: *app
     container_name: outage-api
-    image: outage:latest
     restart: unless-stopped
-    env_file:
-      - .env
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      migrate: { condition: service_completed_successfully }
 
   worker:
+    <<: *app
     container_name: outage-worker
-    image: outage:latest
-    restart: unless-stopped
-    env_file:
-      - .env
     command: python -m app.worker
+    restart: unless-stopped
     init: true
-    healthcheck:
-      disable: true
+    healthcheck: { disable: true }
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      migrate: { condition: service_completed_successfully }
 
 volumes:
   postgres_data:
