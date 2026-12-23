@@ -51,7 +51,4 @@ ETAG_RESPONSE_HEADERS = {
     },
 }
 
-SERVERS = [
-    {"url": "https://api.outage.in.ua", "description": "Production"},
-    {"url": "http://127.0.0.1:8000", "description": "Local"},
-]
+SERVERS = [{"url": "https://api.outage.in.ua", "description": "Production"}]
