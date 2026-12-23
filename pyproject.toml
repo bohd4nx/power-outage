@@ -2,6 +2,8 @@
 name = "outage"
 version = "0.1.0"
 description = "Power outage schedules API for all regions of Ukraine."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.168.0",
@@ -9,9 +11,14 @@ dependencies = [
     "asyncpg>=0.32.0",
     "alembic>=1.20.1",
     "pydantic-settings>=2.16.4",
+    "curl-cffi>=0.17.1",
     "uvicorn>=0.56.0",
     "uvloop>=0.24.0",
     "httptools>=0.9.0",
+    "selectolax>=1.0.2",
+    "scalar-fastapi>=1.14.0",
+    "pillow>=13.0.0",
+    "certifi>=2026.11.20",
 ]
 
 [dependency-groups]
