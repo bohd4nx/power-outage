@@ -16,11 +16,13 @@ SCHEDULES_BUDGET = 100
 
 # В оператора три види черг; підчерги («1.1», «1.2», ...) — ті, які показує таблиця
 # графіка і які відповідають нашому формату черг.
-# `probably_off` — можливе відключення: як `maybe` у ДТЕК, трактується як невідоме.
+# `probably_off` і `possible_outage` не гарантують відключення: як `maybe` у ДТЕК, вони
+# трактуються як невідоме.
 SLOT_STATES: dict[SlotType, PowerState] = {
     SlotType.OFF: PowerState.OFF,
     SlotType.SURE_OFF: PowerState.OFF,
     SlotType.PROBABLY_OFF: PowerState.UNKNOWN,
+    SlotType.POSSIBLE_OUTAGE: PowerState.UNKNOWN,
 }
 
 # Коли два записи претендують на один слот, перемагає певніше відключення.
