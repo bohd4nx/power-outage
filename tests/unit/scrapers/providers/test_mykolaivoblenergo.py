@@ -104,8 +104,15 @@ class TestBuildSchedule:
             (("OFF", "PROBABLY_OFF"), "2"),
             (("SURE_OFF",), "2"),
             (("PROBABLY_OFF",), "0"),
+            (("POSSIBLE_OUTAGE",), "0"),
         ],
-        ids=["off-after-probable", "probable-after-off", "sure-off", "probable"],
+        ids=[
+            "off-after-probable",
+            "probable-after-off",
+            "sure-off",
+            "probable",
+            "possible",
+        ],
     )
     def test_the_surer_outage_wins_when_entries_overlap(
         self, kinds: tuple[str, ...], expected: str
