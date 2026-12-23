@@ -5,8 +5,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bohd4nx/power-outage/actions/workflows/ci.yml"><img src="https://github.com/bohd4nx/power-outage/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  &nbsp;·&nbsp;
   <a href="https://api.outage.in.ua/docs">Документація</a>
   &nbsp;·&nbsp;
   <a href="https://api.outage.in.ua/openapi.json">OpenAPI</a>
