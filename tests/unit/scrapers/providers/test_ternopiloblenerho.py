@@ -67,6 +67,15 @@ class TestBuildSchedule:
         with pytest.raises(ParseError, match="unknown time or state"):
             build_schedule(parse_graphs(body), Region.TERNOPIL, TODAY)
 
+    def test_a_queue_variant_does_not_stand_in_for_the_queue(self) -> None:
+        body = answer().replace('"3.2": {', '"6.2#Пд": {')
+
+        schedule = build_schedule(parse_graphs(body), Region.TERNOPIL, TODAY)
+
+        assert schedule is not None
+        assert set(schedule.days[TODAY]) == set(QUEUES)
+        assert schedule.days[TODAY]["6.2"] == UNKNOWN_DAY
+
     def test_old_days_are_not_served(self) -> None:
         later = TODAY + timedelta(days=5)
 

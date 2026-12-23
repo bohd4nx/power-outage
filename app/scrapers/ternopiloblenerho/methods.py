@@ -56,7 +56,10 @@ def build_schedule(
         created.append(graph.created_at.replace(tzinfo=TIMEZONE))
         queues = days.setdefault(graph.day, dict.fromkeys(QUEUES, UNKNOWN_DAY))
         for queue, times in graph.queues.items():
-            queues[queue] = queue_slots(times)
+            # Бувають варіанти на кшталт «6.2#Пд»: чи збігається їхній графік зі
+            # звичайною чергою, невідомо.
+            if queue in QUEUES:
+                queues[queue] = queue_slots(times)
     if not days:
         return None
     return make_schedule(region=region, updated_at=max(created), days=days)
