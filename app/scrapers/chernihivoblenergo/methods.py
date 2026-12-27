@@ -35,6 +35,10 @@ from app.scrapers.chernihivoblenergo.constants import (
     MIN_LINE_HEIGHT,
     MIN_LINE_WIDTH,
     MIN_MARGIN,
+    QUIET_LEFT,
+    QUIET_MAX_DIFFERENCE,
+    QUIET_PATH,
+    QUIET_SIZE_TOLERANCE,
     ROWS,
     SHIFTS,
     TEMPLATES_PATH,
@@ -141,10 +145,15 @@ def read_interval(line: Image.Image) -> tuple[str, str]:
 
 
 def card_text(
-    image: Image.Image, left: int, right: int, top: int, bottom: int
+    image: Image.Image,
+    left: int,
+    right: int,
+    top: int,
+    bottom: int,
+    indent: int = TEXT_LEFT,
 ) -> Image.Image:
-    """Проміжки картки: усе під білою назвою черги, без значків ліворуч."""
-    card = image.crop((left + TEXT_LEFT, top, right - TEXT_RIGHT, bottom - TEXT_BOTTOM))
+    """Усе під білою назвою черги; типовий відступ відтинає значки ліворуч."""
+    card = image.crop((left + indent, top, right - TEXT_RIGHT, bottom - TEXT_BOTTOM))
     white = card.getchannel("B").point(lambda level: 255 if level > WHITE_LEVEL else 0)
     for top_row, bottom_row in inked_spans(white, 1):
         if bottom_row - top_row >= LABEL_MIN_HEIGHT:
@@ -175,13 +184,37 @@ def read_card(text: Image.Image) -> str:
     return outages_to_slots(outages) if outages else UNKNOWN_DAY
 
 
+def is_quiet(text: Image.Image) -> bool:
+    """Чи є на картці напис, що відключень не прогнозується."""
+    box = ink_mask(text, INK_LEVEL).getbbox()
+    if box is None:
+        return False
+    sample = Image.open(QUIET_PATH).convert("L")
+    found = text.crop(box)
+    if any(
+        abs(side - expected) > QUIET_SIZE_TOLERANCE
+        for side, expected in zip(found.size, sample.size, strict=True)
+    ):
+        return False
+    delta = ImageChops.difference(found.resize(sample.size), sample)
+    return ImageStat.Stat(delta).mean[0] <= QUIET_MAX_DIFFERENCE
+
+
+def read_queue(
+    image: Image.Image, left: int, right: int, edges: tuple[int, int]
+) -> str:
+    if is_quiet(card_text(image, left, right, *edges, QUIET_LEFT)):
+        return outages_to_slots([])
+    return read_card(card_text(image, left, right, *edges))
+
+
 def read_graph(jpeg: bytes) -> tuple[date, dict[str, str]]:
     """Доба та черга -> 48 слотів. Картка без проміжків лишається невідомою."""
     image = open_graph(jpeg)
     day = read_day(image)
     columns = [card_edges(image, left) for left, _ in COLUMNS_X]
     slots = [
-        read_card(card_text(image, left, right, *columns[column][row]))
+        read_queue(image, left, right, columns[column][row])
         for row in range(ROWS)
         for column, (left, right) in enumerate(COLUMNS_X)
     ]

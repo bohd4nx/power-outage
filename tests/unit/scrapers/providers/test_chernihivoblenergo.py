@@ -11,6 +11,7 @@ from app.scrapers import ParseError, intervals_to_slots
 from app.scrapers.chernihivoblenergo import ChernihivService, methods
 from app.scrapers.chernihivoblenergo.constants import IMAGE_SIZE, IMAGE_URL
 from app.scrapers.chernihivoblenergo.methods import (
+    is_quiet,
     normalized,
     open_graph,
     read_card,
@@ -56,6 +57,16 @@ class TestReadGraph:
         assert queues["6.2"] == intervals_to_slots(
             "06:00-09:30, 13:00-16:30, 20:00-00:00"
         )
+
+    def test_a_card_without_predicted_outages_has_power(self) -> None:
+        jpeg = (FIXTURES / "chernihivoblenergo_quiet.jpg").read_bytes()
+
+        day, queues = read_graph(jpeg)
+
+        assert day == date(2026, 12, 27)
+        assert queues["1.1"] == queues["6.2"] == "1" * 48
+        assert queues["3.1"] == intervals_to_slots("16:00-18:00")
+        assert queues["4.2"] == intervals_to_slots("18:00-20:00")
 
     def test_another_shape_is_another_layout(self) -> None:
         with pytest.raises(ParseError, match="another layout"):
@@ -124,6 +135,14 @@ class TestReadCard:
 
         with pytest.raises(ParseError, match="out of order"):
             read_card(card((0, 20, 200, 60), (0, 100, 200, 140)))
+
+
+class TestQuiet:
+    def test_a_blank_card_is_not_quiet(self) -> None:
+        assert not is_quiet(card())
+
+    def test_another_text_of_the_same_size_is_not_quiet(self) -> None:
+        assert not is_quiet(card((0, 0, 270, 157)))
 
 
 class TestLayout:
