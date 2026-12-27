@@ -2,6 +2,7 @@ import json
 import re
 from collections.abc import Iterable
 from datetime import date, timedelta
+from itertools import pairwise
 
 from PIL import Image, ImageChops, ImageStat
 
@@ -20,20 +21,30 @@ from app.scrapers import (
 from app.scrapers.sumyoblenergo.constants import (
     BASE_WIDTH,
     BOX_COLORS,
+    BOX_PROBE,
     BOX_STEP,
     CATEGORY,
+    DASH_AREA,
+    DASH_HEIGHT,
+    DASH_LEVEL,
+    DASH_WIDTH,
     DIGIT_PLACES,
     FIRST_BOX_X,
     FLIGHT_PATTERN,
     GLYPH_SIZE,
     GLYPHS_PER_LINE,
-    HEIGHT,
+    GRID_GAP,
+    GRID_LEVEL,
+    GRID_LINES,
+    GRID_TOP,
+    GRID_XS,
     IMAGE_PATTERN,
     INK_LEVEL,
     MAX_DIFFERENCE,
     MIN_MARGIN,
+    NARROW_WIDTH,
     PAPER_LEVEL,
-    ROW_TOPS,
+    ROW_HEIGHTS,
     TEMPLATES_PATH,
     TIME_LINE,
 )
@@ -95,8 +106,9 @@ def image_path(post: Post) -> str | None:
 
 def open_table(png: bytes) -> Image.Image:
     image = open_image(png)
-    width, height = image.size
-    if height != HEIGHT or width < BASE_WIDTH or (width - BASE_WIDTH) % BOX_STEP:
+    width = image.width
+    wide = width >= BASE_WIDTH and (width - BASE_WIDTH) % BOX_STEP == 0
+    if width != NARROW_WIDTH and not wide:
         raise ParseError(f"unexpected table image size {image.size}")
     return image
 
@@ -138,13 +150,59 @@ def box_color(image: Image.Image, x: int, y: int) -> tuple[int, ...] | None:
     return color if color in BOX_COLORS else None
 
 
+def row_bounds(image: Image.Image) -> list[tuple[int, int]]:
+    """Верх і низ кожного з дванадцяти рядків за лініями сітки."""
+    lines: list[tuple[int, int]] = []
+    for y in range(GRID_TOP, image.height):
+        if any(min(rgb_at(image, x, y)) < GRID_LEVEL for x in GRID_XS):
+            continue
+        if lines and y - lines[-1][1] <= GRID_GAP:
+            lines[-1] = (lines[-1][0], y)
+        else:
+            lines.append((y, y))
+    if len(lines) < GRID_LINES:
+        raise ParseError(f"expected {GRID_LINES} grid lines, found {len(lines)}")
+    rows = [(upper[1] + 1, lower[0]) for upper, lower in pairwise(lines[1:GRID_LINES])]
+    lowest, highest = ROW_HEIGHTS
+    if not all(lowest <= bottom - top <= highest for top, bottom in rows):
+        raise ParseError(f"unexpected table rows {rows}")
+    return rows
+
+
+def box_top(image: Image.Image, top: int, bottom: int) -> int | None:
+    """Верх першої комірки рядка; None — комірки відомого кольору в ньому немає."""
+    x = FIRST_BOX_X + BOX_PROBE
+    return next(
+        (y for y in range(top, bottom) if rgb_at(image, x, y) in BOX_COLORS), None
+    )
+
+
+def has_dash(image: Image.Image, top: int) -> bool:
+    left, upper, right, lower = DASH_AREA
+    area = image.crop(
+        (FIRST_BOX_X + left, top + upper, FIRST_BOX_X + right, top + lower)
+    )
+    box = area.getchannel("R").point(lambda level: 255 * (level > DASH_LEVEL)).getbbox()
+    if box is None:
+        return False
+    narrowest, widest = DASH_WIDTH
+    return narrowest <= box[2] - box[0] <= widest and box[3] - box[1] <= DASH_HEIGHT
+
+
 def read_table(png: bytes) -> dict[str, str]:
-    """Черга -> 48 слотів. Рядок без комірок лишається невідомим: зразка порожньої черги
-    ще не було, а нова розмальовка комірок виглядала б так само.
+    """Черга -> 48 слотів. Прочерк — доба без відключень; рядок без комірок і без
+    прочерку лишається невідомим, бо так виглядала б і нова розмальовка.
     """
     image = open_table(png)
     queues = {}
-    for row, (queue, y) in enumerate(zip(QUEUES, ROW_TOPS, strict=True)):
+    for row, (queue, (top, bottom)) in enumerate(
+        zip(QUEUES, row_bounds(image), strict=True)
+    ):
+        y = box_top(image, top, bottom)
+        if y is None:
+            quiet = has_dash(image, top)
+            queues[queue] = outages_to_slots([]) if quiet else UNKNOWN_DAY
+            continue
         outages = []
         for x in range(FIRST_BOX_X, image.width - BOX_STEP + 1, BOX_STEP):
             color = box_color(image, x, y)
