@@ -26,7 +26,8 @@ class Graph(AliasedModel):
 
 
 class GraphCollection(AliasedModel):
-    members: list[Graph] = Field(alias="hydra:member")
+    members: list[Graph] | None = Field(alias="hydra:member")
+    """Без жодного графіка API надсилає `null`, а не порожній список."""
 
 
 GRAPHS_ADAPTER = TypeAdapter(GraphCollection)

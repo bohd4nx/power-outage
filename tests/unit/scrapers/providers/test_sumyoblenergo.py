@@ -8,13 +8,12 @@ from PIL import Image, ImageDraw
 
 from app.regions import Region
 from app.schedules import QUEUES, UNKNOWN_DAY
-from app.scrapers import ParseError
+from app.scrapers import ParseError, intervals_to_slots
 from app.scrapers.sumyoblenergo import SumyService
 from app.scrapers.sumyoblenergo.constants import (
     BASE_URL,
     FIRST_BOX_X,
     NEWS_URLS,
-    ROW_TOPS,
 )
 from app.scrapers.sumyoblenergo.methods import (
     glyphs,
@@ -35,8 +34,9 @@ TODAY = CURRENT.date()
 TOMORROW = date(2026, 12, 17)
 
 
-def table_png() -> bytes:
-    return (FIXTURES / "sumyoblenergo_today.png").read_bytes()
+def table_png(name: str = "tomorrow") -> bytes:
+    """`today` — вузька таблиця з прочерками, `tomorrow` — без них."""
+    return (FIXTURES / f"sumyoblenergo_{name}.png").read_bytes()
 
 
 def news() -> str:
@@ -78,35 +78,46 @@ class TestReadTable:
         queues = read_table(table_png())
 
         assert list(queues) == list(QUEUES)
-        assert queues["1.1"] == "111111111111222222221111222211221111222222221111"
+        assert queues["1.1"] == intervals_to_slots("18:00-22:00")
+        assert queues["1.2"] == intervals_to_slots("16:00-20:00, 22:00-00:00")
+        assert queues["6.2"] == intervals_to_slots("20:00-00:00")
 
-    def test_a_row_without_boxes_stays_unknown(self) -> None:
-        top = ROW_TOPS[0]
-        png = painted(table_png(), (0, top, 2000, top + 101), "navy")
+    def test_a_row_with_a_dash_has_no_outages(self) -> None:
+        queues = read_table(table_png("today"))
+
+        assert queues["1.1"] == queues["1.2"] == queues["2.1"] == "1" * 48
+        assert queues["2.2"] == intervals_to_slots("22:00-00:00")
+        assert queues["6.2"] == intervals_to_slots("08:00-10:00")
+
+    def test_a_row_without_boxes_or_a_dash_stays_unknown(self) -> None:
+        png = painted(table_png(), (192, 226, 737, 352), "navy")
 
         assert read_table(png)["1.1"] == UNKNOWN_DAY
 
     def test_a_table_without_a_single_box_is_a_layout_change(self) -> None:
-        png = painted(table_png(), (0, 0, 2000, 2000), "navy")
+        image = Image.open(BytesIO(table_png())).convert("RGB")
+        draw = ImageDraw.Draw(image)
+        for x in range(FIRST_BOX_X, image.width - 60, 272):
+            draw.rectangle((x, 226, x + 250, 1786), fill="navy")
+        out = BytesIO()
+        image.save(out, format="PNG")
 
         with pytest.raises(ParseError, match="layout changed"):
-            read_table(png)
+            read_table(out.getvalue())
 
     def test_a_spoilt_digit_is_not_guessed(self) -> None:
-        x, y = FIRST_BOX_X + 30, ROW_TOPS[0] + 30
+        x, y = FIRST_BOX_X + 30, 260
         png = painted(table_png(), (x, y, x + 8, y + 12), "black")
 
         with pytest.raises(ParseError):
             read_table(png)
 
     def test_a_box_of_the_other_row_colour_is_a_parse_error(self) -> None:
-        image = Image.open(BytesIO(table_png())).convert("RGB")
-        image.putpixel((FIRST_BOX_X + 2, ROW_TOPS[0] + 10), (255, 249, 205))
-        out = BytesIO()
-        image.save(out, format="PNG")
+        corner = (FIRST_BOX_X + 1, 241, FIRST_BOX_X + 3, 250)
+        png = painted(table_png(), corner, "#fff9cd")
 
         with pytest.raises(ParseError, match="other row colour"):
-            read_table(out.getvalue())
+            read_table(png)
 
     def test_another_size_is_a_parse_error(self) -> None:
         out = BytesIO()
@@ -114,6 +125,19 @@ class TestReadTable:
 
         with pytest.raises(ParseError, match="unexpected table image size"):
             read_table(out.getvalue())
+
+    def test_a_picture_without_the_grid_is_a_parse_error(self) -> None:
+        out = BytesIO()
+        Image.new("RGB", (780, 1862), "navy").save(out, format="PNG")
+
+        with pytest.raises(ParseError, match="grid lines"):
+            read_table(out.getvalue())
+
+    def test_a_line_that_splits_a_row_is_a_parse_error(self) -> None:
+        png = painted(table_png(), (40, 260, 737, 261), "white")
+
+        with pytest.raises(ParseError, match="unexpected table rows"):
+            read_table(png)
 
 
 class TestGlyphs:
