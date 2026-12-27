@@ -34,7 +34,7 @@ def key_header(address: str) -> dict[str, str]:
 
 
 def parse_graphs(text: str) -> list[Graph]:
-    return parse_json(GRAPHS_ADAPTER, text, "schedule").members
+    return parse_json(GRAPHS_ADAPTER, text, "schedule").members or []
 
 
 def queue_slots(queue: QueueTimes) -> str:

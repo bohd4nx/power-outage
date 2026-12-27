@@ -83,6 +83,9 @@ class TestBuildSchedule:
 
 
 class TestParseGraphs:
+    def test_null_instead_of_a_list_means_nothing_published(self) -> None:
+        assert parse_graphs('{"hydra:member": null}') == []
+
     def test_a_day_that_is_not_text_is_a_parse_error(self) -> None:
         body = answer().replace('"dateGraph": "2026-12-17T00:00:00Z"', '"dateGraph": 5')
 
