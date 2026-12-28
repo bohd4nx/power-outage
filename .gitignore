@@ -1,23 +1,34 @@
-# Python
-__pycache__/
-*.py[cod]
-
-# Virtual environment
-.venv/
-
-# Test, coverage, type-check and lint caches
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-
-# Environment and secrets
+# Secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.session
+*.session-*
 
-# Server access notes
-SERVER.md
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
 
-# OS
+# Logs
+*.log
+
+# Editors and local files
 .DS_Store
+.idea/
+.vscode/
+.claude/
+.playwright-mcp/
+SERVER.md
+SERVERS.md

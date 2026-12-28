@@ -9,6 +9,7 @@ __pycache__/
 .env
 .env.*
 SERVER.md
+SERVERS.md
 tests/
 docker-compose*.yml
 Dockerfile
